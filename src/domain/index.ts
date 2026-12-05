@@ -3,4 +3,6 @@
  *
  * @packageDocumentation
  */
-export {};
+export * from './fields/field-definition.ts';
+export type * from './fields/field-values.ts';
+export * from './record-envelope.ts';
