@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.e2e.json",
     "lint": "eslint . && prettier --check . && node scripts/check-import-boundaries.ts",
     "test": "node scripts/run-vitest.ts run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "catalogue": "node scripts/catalogue.ts"
   },
   "dependencies": {
     "@ionic/react": "^9.0.15",

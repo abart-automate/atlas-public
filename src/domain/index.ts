@@ -26,4 +26,5 @@ export * from './validation/validate-record.ts';
 export * from './completion/completion.ts';
 export * from './classes/record-context.ts';
 export * from './classes/migrations.ts';
+export * from './catalogue/render-catalogue.ts';
 export * from './record-envelope.ts';
