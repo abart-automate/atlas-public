@@ -37,4 +37,10 @@ export const SPIKES: readonly SpikeDefinition[] = [
     summary: 'Clip formats, MB per minute and cross-platform playback; checks the clip limits.',
     Page: lazy(() => import('./video-audio.tsx')),
   },
+  {
+    name: 'storage-quota',
+    title: 'Storage quota',
+    summary: 'Writes up to 3 GB in 100 MB steps; quota estimate vs actual, and data survival.',
+    Page: lazy(() => import('./storage-quota.tsx')),
+  },
 ];

@@ -10,7 +10,7 @@
 const DB_NAME = 'atlas-spikes';
 
 /** Object stores, one per kind of spike data. Append only: the position sets the DB version. */
-export const SPIKE_STORES = ['captures'] as const;
+export const SPIKE_STORES = ['captures', 'quota', 'quota-meta'] as const;
 
 /** Name of one spike object store. */
 export type SpikeStore = (typeof SPIKE_STORES)[number];
@@ -80,6 +80,11 @@ export async function putValue(store: SpikeStore, key: IDBValidKey, value: unkno
 /** Reads the value under `key`, or `undefined`. */
 export function getValue(store: SpikeStore, key: IDBValidKey): Promise<unknown> {
   return inTransaction(store, 'readonly', (objectStore) => objectStore.get(key));
+}
+
+/** All values in `store`, in key order. Avoid on stores of large blobs: it loads them all. */
+export function getAllValues(store: SpikeStore): Promise<unknown[]> {
+  return inTransaction(store, 'readonly', (objectStore) => objectStore.getAll());
 }
 
 /** Number of entries in `store`. */
