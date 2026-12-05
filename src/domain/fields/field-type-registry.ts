@@ -6,7 +6,12 @@
  * @packageDocumentation
  */
 import { z } from 'zod';
-import type { FieldDefinition, FieldDefinitionOf, FieldType } from './field-definition.ts';
+import type {
+  FieldDefinition,
+  FieldDefinitionOf,
+  FieldType,
+  SimpleFieldDefinition,
+} from './field-definition.ts';
 import type { FieldValue, SimpleValue } from './field-values.ts';
 
 /** One cell of a flattened export row. `null` means no value. */
@@ -16,14 +21,30 @@ export type ExportCell = string | number | boolean | null;
 export type ExportCells = Readonly<Record<string, ExportCell>>;
 
 /**
+ * What a value check may need to know beyond the field itself. Every member is optional: without
+ * it, the check is as strict as the field alone allows.
+ */
+export interface ValidationContext {
+  /**
+   * The port parameter fields of the Network with this ID (from its protocol), or `undefined` when
+   * the network is unknown. Without it, port parameters may hold any simple values.
+   */
+  readonly portParamsFor?: (networkId: string) => readonly SimpleFieldDefinition[] | undefined;
+}
+
+/**
  * The rules for one field type. Methods (not function properties) on purpose: their parameters
  * are bivariant, so a handler for one type can be called through the registry with any field.
  */
 export interface FieldTypeHandler<T extends FieldType> {
   /** Schema for a stored value of `field`. */
-  valueSchema(field: FieldDefinitionOf<T>): z.ZodType<FieldValue<T>>;
+  valueSchema(field: FieldDefinitionOf<T>, context: ValidationContext): z.ZodType<FieldValue<T>>;
   /** Whether a valid value makes the field complete. */
-  isComplete(value: FieldValue<T>, field: FieldDefinitionOf<T>): boolean;
+  isComplete(
+    value: FieldValue<T>,
+    field: FieldDefinitionOf<T>,
+    context: ValidationContext,
+  ): boolean;
   /** Value of a new record; `undefined` means "not entered yet". */
   emptyValue(field: FieldDefinitionOf<T>): FieldValue<T> | undefined;
   /**
@@ -201,8 +222,17 @@ const mediaSlot: FieldTypeHandler<'mediaSlot'> = {
   counted: true,
 };
 
+/** An object whose keys are the given fields' IDs, each optional and checked by its own rules. */
+function objectOf(fields: readonly FieldDefinition[], context: ValidationContext) {
+  return z.strictObject(
+    Object.fromEntries(fields.map((f) => [f.id, valueSchemaOf(f, context).exactOptional()])),
+  );
+}
+
 const ports: FieldTypeHandler<'ports'> = {
-  valueSchema: () =>
+  // Parameters are checked against the network's protocol when the context knows it; a port whose
+  // network is not chosen or not known yet may hold any simple values.
+  valueSchema: (_field, context) =>
     uniqueRows(
       z.strictObject({
         id,
@@ -210,8 +240,24 @@ const ports: FieldTypeHandler<'ports'> = {
         networkId: z.string(),
         params: z.record(z.string(), anySimpleValue),
       }),
-    ),
-  isComplete: (value, field) => value.length >= needed(field),
+    ).check((payload) => {
+      payload.value.forEach((port, index) => {
+        const fields = port.networkId === '' ? undefined : context.portParamsFor?.(port.networkId);
+        if (fields === undefined) return;
+        const result = objectOf(fields, context).safeParse(port.params);
+        for (const issue of result.error?.issues ?? []) {
+          payload.issues.push({
+            code: 'custom',
+            message: issue.message,
+            input: port.params,
+            path: [index, 'params', ...issue.path],
+          });
+        }
+      });
+    }),
+  /** Complete when enough ports are on a network. */
+  isComplete: (value, field) =>
+    value.filter((port) => port.networkId !== '').length >= needed(field),
   emptyValue: () => [],
   exportCells: (path, _field, value) => countCell(path, value),
   counted: true,
@@ -234,16 +280,13 @@ const derived: FieldTypeHandler<'derived'> = {
 };
 
 const group: FieldTypeHandler<'group'> = {
-  valueSchema: (field) =>
-    z.strictObject(
-      Object.fromEntries(
-        field.fields.map((child) => [child.id, valueSchemaOf(child).exactOptional()]),
-      ),
-    ),
-  isComplete: (value, field) =>
+  valueSchema: (field, context) => objectOf(field.fields, context),
+  isComplete: (value, field, context) =>
     field.fields.every(
       (child) =>
-        !child.required || !handlerOf(child).counted || isFieldComplete(child, value[child.id]),
+        !child.required ||
+        !handlerOf(child).counted ||
+        isFieldComplete(child, value[child.id], context),
     ),
   emptyValue: () => ({}),
   exportCells: (path, field, value) =>
@@ -282,15 +325,24 @@ export function handlerOf(field: FieldDefinition): FieldTypeHandler<FieldType> {
 }
 
 /** The schema for a stored value of `field`. */
-export function valueSchemaOf(field: FieldDefinition): z.ZodType<FieldValue> {
-  return handlerOf(field).valueSchema(field);
+export function valueSchemaOf(
+  field: FieldDefinition,
+  context: ValidationContext = {},
+): z.ZodType<FieldValue> {
+  return handlerOf(field).valueSchema(field, context);
 }
 
 /** Whether `value` is valid for `field` and makes it complete. Missing or invalid is incomplete. */
-export function isFieldComplete(field: FieldDefinition, value: unknown): boolean {
+export function isFieldComplete(
+  field: FieldDefinition,
+  value: unknown,
+  context: ValidationContext = {},
+): boolean {
   const handler = handlerOf(field);
-  const parsed = handler.valueSchema(field).safeParse(value);
-  return parsed.success && parsed.data !== undefined && handler.isComplete(parsed.data, field);
+  const parsed = handler.valueSchema(field, context).safeParse(value);
+  return (
+    parsed.success && parsed.data !== undefined && handler.isComplete(parsed.data, field, context)
+  );
 }
 
 /** The value a new record starts with for `field`. */
@@ -302,8 +354,13 @@ export function emptyValueOf(field: FieldDefinition): FieldValue | undefined {
  * Flattened export columns for `field` at `path`. A value that is missing or invalid for the field
  * exports as empty cells, so the columns never depend on the data.
  */
-export function exportField(path: string, field: FieldDefinition, value: unknown): ExportCells {
+export function exportField(
+  path: string,
+  field: FieldDefinition,
+  value: unknown,
+  context: ValidationContext = {},
+): ExportCells {
   const handler = handlerOf(field);
-  const parsed = handler.valueSchema(field).safeParse(value);
+  const parsed = handler.valueSchema(field, context).safeParse(value);
   return handler.exportCells(path, field, parsed.success ? parsed.data : undefined);
 }
