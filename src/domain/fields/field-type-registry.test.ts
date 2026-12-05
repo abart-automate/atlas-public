@@ -90,6 +90,12 @@ const EXAMPLES: { readonly [T in FieldType]: Example<T> } = {
     incomplete: [],
     invalid: [{ id: 'p1', number: 1 }],
   },
+  switchPorts: {
+    field: field('switchPorts', {}),
+    complete: [{ id: 's1', number: '1', vlanId: 10, link: { recordId: 'd1', portId: 'p1' } }],
+    incomplete: [],
+    invalid: [{ id: 's1', number: '1', vlanId: 5000 }],
+  },
   children: {
     field: field('children', { childClass: 'card' }),
     complete: ['c1'],

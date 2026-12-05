@@ -38,6 +38,14 @@ export function definitionProblems(field: FieldDefinition, parent = '', depth = 
     report('minCount must be a whole number, 0 or more');
   }
 
+  if (
+    field.type === 'ports' &&
+    field.maxCount !== undefined &&
+    !(Number.isInteger(field.maxCount) && field.maxCount >= Math.max(1, field.minCount ?? 1))
+  ) {
+    report('maxCount must be a whole number, at least minCount and 1');
+  }
+
   switch (field.type) {
     case 'enum':
       if (field.options.length === 0) report('an enum needs at least one option');

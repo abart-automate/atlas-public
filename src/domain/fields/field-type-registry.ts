@@ -232,7 +232,7 @@ function objectOf(fields: readonly FieldDefinition[], context: ValidationContext
 const ports: FieldTypeHandler<'ports'> = {
   // Parameters are checked against the network's protocol when the context knows it; a port whose
   // network is not chosen or not known yet may hold any simple values.
-  valueSchema: (_field, context) =>
+  valueSchema: (field, context) =>
     uniqueRows(
       z.strictObject({
         id,
@@ -240,24 +240,50 @@ const ports: FieldTypeHandler<'ports'> = {
         networkId: z.string(),
         params: z.record(z.string(), anySimpleValue),
       }),
-    ).check((payload) => {
-      payload.value.forEach((port, index) => {
-        const fields = port.networkId === '' ? undefined : context.portParamsFor?.(port.networkId);
-        if (fields === undefined) return;
-        const result = objectOf(fields, context).safeParse(port.params);
-        for (const issue of result.error?.issues ?? []) {
-          payload.issues.push({
-            code: 'custom',
-            message: issue.message,
-            input: port.params,
-            path: [index, 'params', ...issue.path],
-          });
-        }
-      });
-    }),
+    )
+      .refine((rows) => field.maxCount === undefined || rows.length <= field.maxCount, {
+        error: 'Too many ports',
+      })
+      .check((payload) => {
+        payload.value.forEach((port, index) => {
+          const fields =
+            port.networkId === '' ? undefined : context.portParamsFor?.(port.networkId);
+          if (fields === undefined) return;
+          const result = objectOf(fields, context).safeParse(port.params);
+          for (const issue of result.error?.issues ?? []) {
+            payload.issues.push({
+              code: 'custom',
+              message: issue.message,
+              input: port.params,
+              path: [index, 'params', ...issue.path],
+            });
+          }
+        });
+      }),
   /** Complete when enough ports are on a network. */
   isComplete: (value, field) =>
     value.filter((port) => port.networkId !== '').length >= needed(field),
+  emptyValue: () => [],
+  exportCells: (path, _field, value) => countCell(path, value),
+  counted: true,
+};
+
+const switchPorts: FieldTypeHandler<'switchPorts'> = {
+  valueSchema: () =>
+    uniqueRows(
+      z.strictObject({
+        id,
+        number: z.string(),
+        vlanId: z.int().min(1).max(4094).exactOptional(),
+        link: z.strictObject({ recordId: id, portId: id }).exactOptional(),
+      }),
+    ).refine((rows) => {
+      const links = rows.flatMap((row) =>
+        row.link === undefined ? [] : [`${row.link.recordId}/${row.link.portId}`],
+      );
+      return new Set(links).size === links.length;
+    }, 'Two switch ports link to the same port'),
+  isComplete: (value, field) => value.length >= needed(field),
   emptyValue: () => [],
   exportCells: (path, _field, value) => countCell(path, value),
   counted: true,
@@ -312,6 +338,7 @@ export const FIELD_TYPE_REGISTRY: { readonly [T in FieldType]: FieldTypeHandler<
   table,
   mediaSlot,
   ports,
+  switchPorts,
   children,
   derived,
   group,

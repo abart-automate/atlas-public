@@ -3,8 +3,8 @@ import { emptyValueOf, isFieldComplete } from '../fields/field-type-registry.ts'
 import { createProtocolRegistry } from '../protocols/protocol-registry.ts';
 import { V1_PROTOCOLS } from '../protocols/protocols.ts';
 import { applicableFields } from '../schema/conditions.ts';
-import type { ClassDefinition } from '../schema/define-class.ts';
-import { findField, walkFields } from '../schema/field-tree.ts';
+import { findField } from '../schema/field-tree.ts';
+import { mediaMinimums, requiredPaths } from '../__fixtures__/class-inspection.ts';
 import {
   areaClass,
   defineNetworkClass,
@@ -12,28 +12,6 @@ import {
   panelClass,
   projectClass,
 } from './site-classes.ts';
-
-/** Paths of the fields that match `test`. */
-function pathsWhere(
-  definition: ClassDefinition,
-  test: (field: Parameters<Parameters<typeof walkFields>[1]>[1]) => boolean,
-): string[] {
-  const paths: string[] = [];
-  walkFields(definition.fields, (path, field) => {
-    if (test(field)) paths.push(path);
-  });
-  return paths;
-}
-
-const requiredPaths = (definition: ClassDefinition) =>
-  pathsWhere(definition, (field) => field.required && field.type !== 'mediaSlot');
-const mediaMinimums = (definition: ClassDefinition) =>
-  Object.fromEntries(
-    pathsWhere(definition, (field) => field.type === 'mediaSlot' && field.required).map((path) => [
-      path,
-      findField(definition.fields, path)?.minCount,
-    ]),
-  );
 
 describe('Project', () => {
   it('has units defaulting to inches and an optional resolution cap', () => {

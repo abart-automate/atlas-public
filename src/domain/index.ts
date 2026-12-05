@@ -15,4 +15,5 @@ export * from './groups/shared-groups.ts';
 export * from './protocols/protocol-registry.ts';
 export * from './protocols/protocols.ts';
 export * from './classes/site-classes.ts';
+export * from './classes/equipment-classes.ts';
 export * from './record-envelope.ts';

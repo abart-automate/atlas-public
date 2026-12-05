@@ -50,6 +50,25 @@ export interface PortRow {
   readonly params: Readonly<Record<string, SimpleValue>>;
 }
 
+/**
+ * A link from a switch port to a port elsewhere: a Device or Card port, or another switch's port
+ * (an uplink). Stored once, on the switch port; the other side is derived from an index.
+ */
+export interface PortLink {
+  readonly recordId: string;
+  readonly portId: string;
+}
+
+/** One switch port. */
+export interface SwitchPortRow {
+  readonly id: string;
+  /** Port number as printed on the switch, such as `1` or `Gi1/0/3`. */
+  readonly number: string;
+  /** VLAN the port is on, 1–4094. */
+  readonly vlanId?: number;
+  readonly link?: PortLink;
+}
+
 /** The values inside a group, keyed by field ID. */
 export type GroupValue = Readonly<Record<string, unknown>>;
 
@@ -69,6 +88,7 @@ export interface FieldValueMap {
   /** Media IDs, in display order. */
   mediaSlot: readonly string[];
   ports: readonly PortRow[];
+  switchPorts: readonly SwitchPortRow[];
   /** IDs of the child records. */
   children: readonly string[];
   /** Derived values are computed when shown and never stored. */

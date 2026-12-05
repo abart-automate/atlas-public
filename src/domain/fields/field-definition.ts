@@ -18,6 +18,7 @@ export const FIELD_TYPES = [
   'table',
   'mediaSlot',
   'ports',
+  'switchPorts',
   'children',
   'derived',
   'group',
@@ -131,7 +132,13 @@ export interface MediaSlotField extends FieldBase<'mediaSlot'> {
 }
 
 /** Network ports; their parameters come from the selected network's protocol. */
-export type PortsField = FieldBase<'ports'>;
+export interface PortsField extends FieldBase<'ports'> {
+  /** Most ports allowed, such as 1 for a switch's management port. */
+  readonly maxCount?: number;
+}
+
+/** A switch's ports, each on a VLAN and optionally linked to one port elsewhere. */
+export type SwitchPortsField = FieldBase<'switchPorts'>;
 
 /** Child records owned by this record, such as the Cards in a Controller. */
 export interface ChildrenField extends FieldBase<'children'> {
@@ -156,6 +163,7 @@ export type FieldDefinition =
   | TableField
   | MediaSlotField
   | PortsField
+  | SwitchPortsField
   | ChildrenField
   | DerivedField
   | GroupField;

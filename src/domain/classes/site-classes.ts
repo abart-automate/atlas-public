@@ -4,7 +4,8 @@
  *
  * @packageDocumentation
  */
-import type { FieldOverride, Part } from '../schema/define-class.ts';
+import type { Part } from '../schema/define-class.ts';
+import { mediaMinimums, required } from './class-overrides.ts';
 import { defineClass, include, nest, type ClassDefinition } from '../schema/define-class.ts';
 import {
   electricalRating,
@@ -16,16 +17,6 @@ import {
 } from '../groups/shared-groups.ts';
 import type { ProtocolRegistry } from '../protocols/protocol-registry.ts';
 import { PROTOCOLS } from '../protocols/protocols.ts';
-
-/** Overrides that make each path required. */
-function required(...paths: readonly string[]): Record<string, FieldOverride> {
-  return Object.fromEntries(paths.map((path) => [path, { required: true }]));
-}
-
-/** Overrides that require at least one item in each media slot. */
-function mediaMinimums(...slots: readonly string[]): Record<string, FieldOverride> {
-  return Object.fromEntries(slots.map((slot) => [slot, { required: true, minCount: 1 }]));
-}
 
 /** A site. Units apply to every length in the project. */
 export const projectClass: ClassDefinition = defineClass({

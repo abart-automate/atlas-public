@@ -8,6 +8,7 @@ import type {
   GroupField,
   PortsField,
   SimpleFieldDefinition,
+  SwitchPortsField,
   TextField,
 } from './field-definition.ts';
 import {
@@ -74,6 +75,58 @@ describe('ports', () => {
     expect(isFieldComplete(ports, [port({})])).toBe(true);
     expect(isFieldComplete(ports, [port({ ipAddress: { value: 5 } })], context)).toBe(false);
     expect(exportField('ports', ports, [port({})])).toEqual({ ports: 1 });
+  });
+});
+
+describe('ports maximum', () => {
+  it('limits how many ports a field holds', () => {
+    const management: PortsField = { ...ports, id: 'managementPort', maxCount: 1 };
+    expect(valid(management, [port({})])).toBe(true);
+    expect(valid(management, [port({}), { ...port({}), id: 'p2' }])).toBe(false);
+  });
+});
+
+describe('switchPorts', () => {
+  const switchPorts: SwitchPortsField = { ...base, id: 'switchPorts', type: 'switchPorts' };
+  const link = (recordId: string, portId: string) => ({ recordId, portId });
+
+  it('holds ports with an optional VLAN and an optional link', () => {
+    expect(valid(switchPorts, [{ id: 's1', number: 'Gi1/0/1' }])).toBe(true);
+    expect(
+      valid(switchPorts, [{ id: 's1', number: '1', vlanId: 10, link: link('d1', 'p1') }]),
+    ).toBe(true);
+    expect(emptyValueOf(switchPorts)).toEqual([]);
+  });
+
+  it.each([
+    ['VLAN 0', [{ id: 's1', number: '1', vlanId: 0 }]],
+    ['VLAN 4095', [{ id: 's1', number: '1', vlanId: 4095 }]],
+    ['a fractional VLAN', [{ id: 's1', number: '1', vlanId: 1.5 }]],
+    ['a half link', [{ id: 's1', number: '1', link: { recordId: 'd1' } }]],
+    [
+      'two ports linked to one port',
+      [
+        { id: 's1', number: '1', link: link('d1', 'p1') },
+        { id: 's2', number: '2', link: link('d1', 'p1') },
+      ],
+    ],
+    [
+      'repeated port IDs',
+      [
+        { id: 's1', number: '1' },
+        { id: 's1', number: '2' },
+      ],
+    ],
+  ])('rejects %s', (_name, value) => {
+    expect(valid(switchPorts, value)).toBe(false);
+  });
+
+  it('is complete with one port and exports its count', () => {
+    expect(isFieldComplete(switchPorts, [])).toBe(false);
+    expect(isFieldComplete(switchPorts, [{ id: 's1', number: '1' }])).toBe(true);
+    expect(exportField('switchPorts', switchPorts, [{ id: 's1', number: '1' }])).toEqual({
+      switchPorts: 1,
+    });
   });
 });
 
@@ -154,6 +207,11 @@ describe('definitionProblems', () => {
 
   it.each<[string, FieldDefinition, string]>([
     ['bad ID', text('Voltage'), 'Voltage: field ID must be camelCase'],
+    [
+      'port maximum below the minimum',
+      { ...ports, minCount: 2, maxCount: 1 },
+      'ports: maxCount must be a whole number, at least minCount and 1',
+    ],
     [
       'bad minCount',
       { ...text('x'), minCount: 1.5 },
