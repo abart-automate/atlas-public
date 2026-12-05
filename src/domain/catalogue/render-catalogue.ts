@@ -48,7 +48,12 @@ function details(field: FieldDefinition): string[] {
     case 'mediaSlot':
       return [`accepts ${field.accepts.join(', ')}`];
     case 'ports':
-      return field.maxCount === undefined ? [] : [`at most ${String(field.maxCount)}`];
+      return [
+        'rows: number, network, parameters from the network protocol',
+        ...(field.maxCount === undefined ? [] : [`at most ${String(field.maxCount)}`]),
+      ];
+    case 'switchPorts':
+      return ['rows: number, VLAN ID (1–4094), link to one port of another record'];
     case 'children':
       return [`children of class ${code(field.childClass)}`];
     case 'text':
@@ -56,7 +61,6 @@ function details(field: FieldDefinition): string[] {
     case 'boolean':
     case 'dimensions':
     case 'clearance':
-    case 'switchPorts':
     case 'derived':
     case 'group':
       return [];

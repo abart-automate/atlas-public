@@ -136,6 +136,7 @@ describe('renderCatalogue', () => {
           hidden: false,
         },
         { id: 'eth', type: 'ports', label: 'Eth', maxCount: 1, required: false, hidden: false },
+        { id: 'uplinks', type: 'switchPorts', label: 'Uplinks', required: false, hidden: false },
         {
           id: 'all',
           type: 'reference',
@@ -170,7 +171,12 @@ describe('renderCatalogue', () => {
     expect(rowsFor(text, 'pipe')[0]).toContain('A \\| B');
     expect(rowsFor(text, 'pipe')[0]).toContain('help: line one line two');
     expect(rowsFor(text, 'rack')[0]).toContain('children of class `card`');
-    expect(rowsFor(text, 'eth')[0]).toContain('at most 1');
+    expect(rowsFor(text, 'eth')[0]).toContain(
+      'rows: number, network, parameters from the network protocol; at most 1',
+    );
+    expect(rowsFor(text, 'uplinks')[0]).toContain(
+      'rows: number, VLAN ID (1–4094), link to one port',
+    );
     expect(rowsFor(text, 'all')[0]).toContain('links to `odd`; several allowed');
     expect(rowsFor(text, 'rows')[0]).toContain('columns: span (number, mA), count (number)');
   });
