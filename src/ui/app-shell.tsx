@@ -7,6 +7,7 @@ import {
   layersOutline,
 } from 'ionicons/icons';
 import { PlaceholderPage } from './placeholder-page.tsx';
+import { UpdateToast } from './update-toast.tsx';
 
 /** One tab in the bottom tab bar. */
 interface TabDefinition {
@@ -49,6 +50,7 @@ export function AppShell() {
           ))}
         </IonTabBar>
       </IonTabs>
+      <UpdateToast />
     </IonApp>
   );
 }
