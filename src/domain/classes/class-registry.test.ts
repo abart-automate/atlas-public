@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { classRegistryProblems, classShapes, shapeBreaks } from '../schema/class-registry.ts';
+import { classRegistryProblems, classShapes } from '../schema/class-registry.ts';
+import { migrationProblems, versionProblems } from '../schema/migrations.ts';
 import { CLASSES } from './class-registry.ts';
+import { MIGRATIONS } from './migrations.ts';
 import shipped from './field-ids.snapshot.json' with { type: 'json' };
 
 describe('shipped classes', () => {
@@ -34,26 +36,30 @@ describe('shipped classes', () => {
 });
 
 /**
- * The permanent-ID guard. Field IDs are never renamed or reused once shipped: a structural change
- * needs a data migration. `field-ids.snapshot.json` records every shipped class's field paths and
- * types.
+ * The permanent-ID and versioning guard. Field IDs are never renamed or reused once shipped: a
+ * structural change (a path removed or its type changed) needs a class version bump and a data
+ * migration. `field-ids.snapshot.json` records every shipped class's version, field paths and types.
  */
-describe('permanent field IDs', () => {
+describe('permanent field IDs and class versions', () => {
   const current = classShapes(CLASSES.all);
 
-  it('keep every shipped path, with its type', () => {
+  it('change structurally only with a version bump', () => {
     expect(
-      shapeBreaks(shipped as Parameters<typeof shapeBreaks>[0], current),
-      'A shipped field path was removed or changed type. Restore it, or add a data migration ' +
-        'and bump the class version.',
+      versionProblems(shipped as Parameters<typeof versionProblems>[0], current),
+      'A shipped field path was removed or changed type. Restore it, or bump the class version ' +
+        'and add a data migration.',
     ).toEqual([]);
+  });
+
+  it('have a data migration for every version bump', () => {
+    expect(migrationProblems(CLASSES.all, MIGRATIONS)).toEqual([]);
   });
 
   it('are all in the snapshot, so new ones are added deliberately', () => {
     expect(
       current,
-      'New field paths. Check their IDs are final, then replace field-ids.snapshot.json with ' +
-        'the "received" value below.',
+      'New field paths or versions. Check new IDs are final, then replace ' +
+        'field-ids.snapshot.json with the "received" value below.',
     ).toEqual(shipped);
   });
 });
