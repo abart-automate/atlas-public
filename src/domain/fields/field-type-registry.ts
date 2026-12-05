@@ -102,12 +102,18 @@ function plainText<T extends 'text' | 'longText'>(): FieldTypeHandler<T> {
 }
 
 const number: FieldTypeHandler<'number'> = {
-  valueSchema: () => numberValue,
-  isComplete: (value) => Number.isFinite(value.value),
+  // A field with a fixed unit accepts that unit or none; Zod already rejects NaN and infinities.
+  valueSchema: ({ unit }) =>
+    unit === undefined
+      ? numberValue
+      : numberValue.refine((value) => value.unit === undefined || value.unit === unit, {
+          error: `Unit must be ${unit}`,
+        }),
+  isComplete: () => true,
   emptyValue: () => undefined,
-  exportCells: (path, _field, value) => ({
+  exportCells: (path, field, value) => ({
     [path]: value?.value ?? null,
-    [`${path}.unit`]: value?.unit ?? null,
+    [`${path}.unit`]: value === undefined ? null : (value.unit ?? field.unit ?? null),
   }),
   counted: true,
 };
