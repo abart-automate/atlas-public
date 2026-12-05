@@ -31,4 +31,10 @@ export const SPIKES: readonly SpikeDefinition[] = [
     summary: 'Pick many photos and videos from Photos and Files; check names and originals.',
     Page: lazy(() => import('./media-import.tsx')),
   },
+  {
+    name: 'video-audio',
+    title: 'Video and audio',
+    summary: 'Clip formats, MB per minute and cross-platform playback; checks the clip limits.',
+    Page: lazy(() => import('./video-audio.tsx')),
+  },
 ];
