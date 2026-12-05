@@ -20,7 +20,7 @@ export interface SharedGroup {
 
 /** What a class may change about a field it takes from a group. The field's ID and type are fixed. */
 export type FieldOverride = Partial<
-  Pick<FieldDefinition, 'label' | 'hidden' | 'required' | 'minCount' | 'help'>
+  Pick<FieldDefinition, 'label' | 'hidden' | 'required' | 'minCount' | 'help' | 'proposed'>
 >;
 
 /** A shared group's fields placed directly in the enclosing level. */

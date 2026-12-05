@@ -122,6 +122,12 @@ describe('enum', () => {
     expect(valid(phase, '')).toBe(false);
   });
 
+  it('starts at its default option when it has one', () => {
+    const units: EnumField = { ...phase, id: 'units', default: 'three' };
+    expect(emptyValueOf(units)).toBe('three');
+    expect(isFieldComplete(units, emptyValueOf(units))).toBe(true);
+  });
+
   it('is complete once an option is picked', () => {
     expect(isFieldComplete(phase, 'single')).toBe(true);
     expect(isFieldComplete(phase, undefined)).toBe(false);

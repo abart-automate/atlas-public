@@ -93,6 +93,8 @@ export interface EnumOption {
 /** A pick-list field. */
 export interface EnumField extends FieldBase<'enum'> {
   readonly options: readonly EnumOption[];
+  /** Option value a new record starts with, such as inches for units. */
+  readonly default?: string;
 }
 
 /** A yes/no field. */

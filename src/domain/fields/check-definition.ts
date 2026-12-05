@@ -41,6 +41,9 @@ export function definitionProblems(field: FieldDefinition, parent = '', depth = 
   switch (field.type) {
     case 'enum':
       if (field.options.length === 0) report('an enum needs at least one option');
+      if (field.default !== undefined && !field.options.some((o) => o.value === field.default)) {
+        report(`default "${field.default}" is not an option`);
+      }
       noDuplicates(
         'option',
         field.options.map((option) => option.value),

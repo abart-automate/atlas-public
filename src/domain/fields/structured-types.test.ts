@@ -160,6 +160,11 @@ describe('definitionProblems', () => {
       'x: minCount must be a whole number, 0 or more',
     ],
     [
+      'default that is not an option',
+      { ...base, id: 'e', type: 'enum', options: [{ value: 'a', label: 'A' }], default: 'b' },
+      'e: default "b" is not an option',
+    ],
+    [
       'empty enum',
       { ...base, id: 'e', type: 'enum', options: [] },
       'e: an enum needs at least one option',

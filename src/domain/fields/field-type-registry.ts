@@ -145,7 +145,7 @@ const enumType: FieldTypeHandler<'enum'> = {
       error: 'Not one of the options',
     }),
   isComplete: () => true,
-  emptyValue: () => undefined,
+  emptyValue: (field) => field.default,
   exportCells: valueCell,
   counted: true,
 };
