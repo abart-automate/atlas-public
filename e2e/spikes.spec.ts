@@ -34,3 +34,18 @@ test('leaving the spike route returns to the app', async ({ page }) => {
   });
   await expect(page.getByRole('tab', { name: 'Hierarchy' })).toBeVisible();
 });
+
+test('every spike in the list opens without errors', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('./#/spike/');
+  const links = page.locator('ion-item');
+  await expect(links).toHaveCount(7);
+  const hrefs = await links.evaluateAll((items) => items.map((item) => item.getAttribute('href')));
+  for (const href of hrefs) {
+    await page.goto(`./${href ?? ''}`);
+    await expect(page.getByRole('heading', { name: /^Results/ })).toBeVisible();
+    await expect(page.getByText(/^No spike is called/)).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});

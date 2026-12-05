@@ -49,4 +49,10 @@ export const SPIKES: readonly SpikeDefinition[] = [
     summary: 'Streams up to 2 GB into ZIP parts and shares each; time, memory and part size.',
     Page: lazy(() => import('./large-export.tsx')),
   },
+  {
+    name: 'user-name-autofill',
+    title: 'User name autofill',
+    summary: 'Does the keyboard offer the contact-card name for autocomplete="name"?',
+    Page: lazy(() => import('./user-name-autofill.tsx')),
+  },
 ];
