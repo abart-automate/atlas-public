@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { resolveBasePath } from './scripts/base-path.ts';
 
 /** Minimum coverage (%) required of each gated layer, per CLAUDE.md › Code standards. */
 const COVERAGE_GATE = { lines: 90, functions: 90, branches: 90, statements: 90 };
@@ -12,17 +13,27 @@ const COVERAGE_GATE = { lines: 90, functions: 90, branches: 90, statements: 90 }
 const PRECACHE_MAX_BYTES = 5 * 1024 * 1024;
 
 /**
- * Vite and Vitest configuration. Base path from VITE_BASE is added in Phase 0 task B3.
+ * URL path the app is served under, from `VITE_BASE` (e.g. `/atlas-public/` on GitHub Pages).
+ * Used for asset URLs and the service worker's URL and scope. The web app manifest (task B2)
+ * takes its start_url and scope from the same value.
+ */
+const BASE_PATH = resolveBasePath(process.env['VITE_BASE']);
+
+/**
+ * Vite and Vitest configuration.
  * Coverage is always on, so `npm test` (`vitest run`) enforces the 90% gate on src/domain and
  * src/persistence.
  */
 export default defineConfig({
+  base: BASE_PATH,
   plugins: [
     react(),
     VitePWA({
       // A new worker waits until the user accepts "Update available" (task B4), so an update
       // never reloads the app in the middle of an edit.
       registerType: 'prompt',
+      base: BASE_PATH,
+      scope: BASE_PATH,
       // Registered from src/pwa/register-service-worker.ts, with error handling.
       injectRegister: false,
       // The web app manifest is added in task B2.

@@ -1,7 +1,19 @@
 import { defineConfig, devices } from '@playwright/test';
 
-/** Port `vite preview` serves the production build on during end-to-end tests. */
-const PREVIEW_PORT = 4173;
+/**
+ * Port `vite preview` serves the test build on. Not the default 4173, so a preview someone
+ * started by hand (possibly with another base path) is never mistaken for the test server.
+ */
+const PREVIEW_PORT = 4180;
+
+/**
+ * Base path the test build is served under. Deliberately not `/`: production runs under
+ * `/<repo>/` on GitHub Pages, so any hard-coded root path fails here first.
+ */
+const E2E_BASE_PATH = '/atlas-e2e/';
+
+/** Address of the app under test; tests navigate relative to it (`page.goto('./')`). */
+const APP_URL = `http://localhost:${String(PREVIEW_PORT)}${E2E_BASE_PATH}`;
 
 /**
  * Playwright configuration. Tests run against the production build (`vite preview`), the
@@ -16,7 +28,7 @@ export default defineConfig({
   retries: process.env['CI'] ? 2 : 0,
   reporter: process.env['CI'] ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: `http://localhost:${String(PREVIEW_PORT)}`,
+    baseURL: APP_URL,
     trace: 'on-first-retry',
   },
   projects: [
@@ -27,7 +39,8 @@ export default defineConfig({
   ],
   webServer: {
     command: `npm run build && npm run preview -- --port ${String(PREVIEW_PORT)} --strictPort`,
-    url: `http://localhost:${String(PREVIEW_PORT)}`,
+    url: APP_URL,
+    env: { VITE_BASE: E2E_BASE_PATH },
     reuseExistingServer: !process.env['CI'],
     timeout: 120_000,
   },
