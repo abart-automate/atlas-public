@@ -20,6 +20,13 @@ const PRECACHE_MAX_BYTES = 5 * 1024 * 1024;
 const BASE_PATH = resolveBasePath(process.env['VITE_BASE']);
 
 /**
+ * Brand colour, sampled from the icon's background (design/icon/source.jpg). Used for the
+ * Android title bar (theme_color) and the launch splash (background_color); index.html repeats
+ * it in <meta name="theme-color">.
+ */
+const BRAND_COLOR = '#293b49';
+
+/**
  * Vite and Vitest configuration.
  * Coverage is always on, so `npm test` (`vitest run`) enforces the 90% gate on src/domain and
  * src/persistence.
@@ -32,15 +39,39 @@ export default defineConfig({
       // A new worker waits until the user accepts "Update available" (task B4), so an update
       // never reloads the app in the middle of an edit.
       registerType: 'prompt',
+      includeManifestIcons: false,
       base: BASE_PATH,
       scope: BASE_PATH,
       // Registered from src/pwa/register-service-worker.ts, with error handling.
       injectRegister: false,
-      // The web app manifest is added in task B2.
-      manifest: false,
+      // Web app manifest. start_url, scope and id follow BASE_PATH so installs work under any
+      // base path; icon paths are relative to the manifest, which is served from BASE_PATH.
+      manifest: {
+        id: BASE_PATH,
+        name: 'Controls Atlas',
+        short_name: 'Atlas',
+        description: 'Record industrial controls equipment in the field, offline.',
+        start_url: BASE_PATH,
+        scope: BASE_PATH,
+        display: 'standalone',
+        theme_color: BRAND_COLOR,
+        background_color: BRAND_COLOR,
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          {
+            src: 'icons/icon-maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
+      },
       workbox: {
         // Precache the whole app shell so it launches with no network.
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
+        // The plugin adds the manifest itself; icons come from these patterns (see
+        // includeManifestIcons below), so nothing is listed, or downloaded, twice.
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         maximumFileSizeToCacheInBytes: PRECACHE_MAX_BYTES,
         // Offline fallback: any navigation is answered with the cached shell. The app uses hash
         // routes, so index.html serves every screen.
