@@ -55,6 +55,24 @@ describe('createClassRegistry', () => {
       'device.cards: child class "card" does not exist',
     ]);
   });
+
+  it('needs the filtered class to hold the filter link too', () => {
+    const zone = defineClass({ id: 'zone', label: 'Zone', version: 1, parts: [name] });
+    const filtered = (filter: string) =>
+      defineClass({
+        id: 'device',
+        label: 'Device',
+        version: 1,
+        parts: [name, ref('area', filter), ref('panel', 'panel', 'area')],
+      });
+    expect(classRegistryProblems([area, panel, filtered('area')])).toEqual([]);
+    expect(classRegistryProblems([area, zone, panel, filtered('zone')])).toEqual([
+      'device.panel: depends on "area", but class "panel" has no "area" link to "zone"',
+    ]);
+    expect(classRegistryProblems([area, filtered('area'), { ...panel, fields: [name] }])).toEqual([
+      'device.panel: depends on "area", but class "panel" has no "area" link to "area"',
+    ]);
+  });
 });
 
 describe('class shapes', () => {

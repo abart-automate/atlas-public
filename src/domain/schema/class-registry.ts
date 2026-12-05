@@ -31,11 +31,12 @@ export class ClassRegistryError extends Error {
 /** Every problem with links between `classes`, each prefixed with `classId.fieldPath`. */
 export function classRegistryProblems(classes: readonly ClassDefinition[]): string[] {
   const problems: string[] = [];
-  const ids = new Set<string>();
+  const byId = new Map<string, ClassDefinition>();
   for (const definition of classes) {
-    if (ids.has(definition.id)) problems.push(`${definition.id}: duplicate class`);
-    ids.add(definition.id);
+    if (byId.has(definition.id)) problems.push(`${definition.id}: duplicate class`);
+    byId.set(definition.id, definition);
   }
+  const ids = new Set(byId.keys());
   for (const definition of classes) {
     walkFields(definition.fields, (path, field) => {
       const report = (message: string) => problems.push(`${definition.id}.${path}: ${message}`);
@@ -45,6 +46,16 @@ export function classRegistryProblems(classes: readonly ClassDefinition[]): stri
           const filter = findField(definition.fields, field.dependsOn);
           if (filter?.type !== 'reference') {
             report(`depends on "${field.dependsOn}", which is not a reference in this class`);
+          } else if (byId.has(field.target)) {
+            // The filter compares this record's value with the linked record's value at the same
+            // path, so the target class must hold the same link there.
+            const theirs = findField(byId.get(field.target)?.fields ?? [], field.dependsOn);
+            if (theirs?.type !== 'reference' || theirs.target !== filter.target) {
+              report(
+                `depends on "${field.dependsOn}", but class "${field.target}" has no ` +
+                  `"${field.dependsOn}" link to "${filter.target}"`,
+              );
+            }
           }
         }
       }
