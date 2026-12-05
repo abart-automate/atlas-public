@@ -1,16 +1,43 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 
 /** Minimum coverage (%) required of each gated layer, per CLAUDE.md › Code standards. */
 const COVERAGE_GATE = { lines: 90, functions: 90, branches: 90, statements: 90 };
 
 /**
- * Vite and Vitest configuration. Base path and PWA plugin are added in Phase 0 tasks B1–B3.
+ * Largest file the service worker precaches. Workbox's default (2 MiB) would silently leave a
+ * growing app bundle out of the offline cache; a file over this limit fails the build instead.
+ */
+const PRECACHE_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Vite and Vitest configuration. Base path from VITE_BASE is added in Phase 0 task B3.
  * Coverage is always on, so `npm test` (`vitest run`) enforces the 90% gate on src/domain and
  * src/persistence.
  */
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    VitePWA({
+      // A new worker waits until the user accepts "Update available" (task B4), so an update
+      // never reloads the app in the middle of an edit.
+      registerType: 'prompt',
+      // Registered from src/pwa/register-service-worker.ts, with error handling.
+      injectRegister: false,
+      // The web app manifest is added in task B2.
+      manifest: false,
+      workbox: {
+        // Precache the whole app shell so it launches with no network.
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
+        maximumFileSizeToCacheInBytes: PRECACHE_MAX_BYTES,
+        // Offline fallback: any navigation is answered with the cached shell. The app uses hash
+        // routes, so index.html serves every screen.
+        navigateFallback: 'index.html',
+        cleanupOutdatedCaches: true,
+      },
+    }),
+  ],
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
     setupFiles: ['./vitest.setup.ts'],

@@ -8,14 +8,10 @@ import { expect, test } from '@playwright/test';
 
 const TAB_LABELS = ['Hierarchy', 'Panels', 'Devices', 'Networks', 'More'];
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('./');
-});
-
 test('app loads in iOS mode without errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.reload();
+  await page.goto('./');
 
   await expect(page).toHaveTitle('Controls Atlas');
   // Ionic marks the document with the active mode; it must be iOS on Android too.
@@ -24,6 +20,7 @@ test('app loads in iOS mode without errors', async ({ page }) => {
 });
 
 test('tab bar shows the five tabs in order and opens on Hierarchy', async ({ page }) => {
+  await page.goto('./');
   const tabs = page.getByRole('tablist').getByRole('tab');
   await expect(tabs).toHaveCount(TAB_LABELS.length);
   for (const [index, label] of TAB_LABELS.entries()) {
@@ -37,6 +34,7 @@ test('tab bar shows the five tabs in order and opens on Hierarchy', async ({ pag
 });
 
 test('each tab shows its own page', async ({ page }) => {
+  await page.goto('./');
   for (const label of TAB_LABELS) {
     await page.getByRole('tab', { name: label }).click();
     await expect(page.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true');

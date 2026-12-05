@@ -3,4 +3,4 @@
  *
  * @packageDocumentation
  */
-export {};
+export { registerServiceWorker } from './register-service-worker.ts';
