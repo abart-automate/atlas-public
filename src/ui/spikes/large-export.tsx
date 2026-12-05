@@ -52,10 +52,13 @@ class PartSink {
   private writes: Promise<void> = Promise.resolve();
   bytes = 0;
 
-  constructor(
-    private readonly strategy: Strategy,
-    private readonly prefix: string,
-  ) {}
+  private readonly strategy: Strategy;
+  private readonly prefix: string;
+
+  constructor(strategy: Strategy, prefix: string) {
+    this.strategy = strategy;
+    this.prefix = prefix;
+  }
 
   push(chunk: Uint8Array): void {
     this.pending.push(chunk);

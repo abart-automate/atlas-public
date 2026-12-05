@@ -1,0 +1,209 @@
+{
+  "project": {
+    "version": 1,
+    "fields": {
+      "name": "text",
+      "description": "longText",
+      "notes": "longText",
+      "units": "enum",
+      "resolutionCap": "number",
+      "otherMedia": "mediaSlot"
+    }
+  },
+  "area": {
+    "version": 1,
+    "fields": {
+      "name": "text",
+      "description": "longText",
+      "notes": "longText",
+      "location": "text",
+      "parentArea": "reference",
+      "media": "mediaSlot",
+      "otherMedia": "mediaSlot"
+    }
+  },
+  "panel": {
+    "version": 1,
+    "fields": {
+      "area": "reference",
+      "name": "text",
+      "description": "longText",
+      "notes": "longText",
+      "location": "text",
+      "nameplate": "group",
+      "nameplate.voltage": "number",
+      "nameplate.phase": "enum",
+      "nameplate.amperage": "number",
+      "nameplate.largestMotorHp": "number",
+      "nameplate.nemaRating": "enum",
+      "nameplate.drawingSet": "text",
+      "size": "dimensions",
+      "clearance": "clearance",
+      "backpanel": "dimensions",
+      "doorsClosed": "mediaSlot",
+      "doorsOpen": "mediaSlot",
+      "nameplatePhoto": "mediaSlot",
+      "interior": "mediaSlot",
+      "otherMedia": "mediaSlot"
+    }
+  },
+  "network": {
+    "version": 1,
+    "fields": {
+      "area": "reference",
+      "name": "text",
+      "description": "longText",
+      "notes": "longText",
+      "protocol": "enum",
+      "protocolConfig": "group",
+      "protocolConfig.ethernet": "group",
+      "protocolConfig.ethernet.vlanId": "number",
+      "protocolConfig.ethernet.subnetMask": "text",
+      "protocolConfig.ethernet.gateway": "text",
+      "protocolConfig.dhPlus": "group",
+      "protocolConfig.dhPlus.baud": "enum",
+      "protocolConfig.remoteIo": "group",
+      "protocolConfig.remoteIo.baud": "enum",
+      "protocolConfig.serial": "group",
+      "protocolConfig.serial.baud": "enum",
+      "protocolConfig.serial.parity": "enum",
+      "protocolConfig.serial.dataBits": "enum",
+      "protocolConfig.serial.stopBits": "enum",
+      "protocolConfig.profibusDp": "group",
+      "protocolConfig.profibusDp.baud": "enum",
+      "protocolConfig.deviceNet": "group",
+      "protocolConfig.deviceNet.baud": "enum",
+      "otherMedia": "mediaSlot"
+    }
+  },
+  "power": {
+    "version": 1,
+    "fields": {
+      "area": "reference",
+      "panel": "reference",
+      "safetyCircuit": "reference",
+      "name": "text",
+      "description": "longText",
+      "notes": "longText",
+      "manufacturer": "text",
+      "partNumber": "text",
+      "firmware": "text",
+      "drawingSet": "text",
+      "input": "group",
+      "input.voltage": "number",
+      "input.phase": "enum",
+      "input.amperage": "number",
+      "input.circuitProtection": "enum",
+      "input.wiring": "table",
+      "output": "group",
+      "output.voltage": "number",
+      "output.phase": "enum",
+      "output.amperage": "number",
+      "output.circuitProtection": "enum",
+      "output.wiring": "table",
+      "size": "dimensions",
+      "clearance": "clearance",
+      "partNumberPhoto": "mediaSlot",
+      "deviceFront": "mediaSlot",
+      "otherMedia": "mediaSlot"
+    }
+  },
+  "safetyCircuit": {
+    "version": 1,
+    "fields": {
+      "area": "reference",
+      "panel": "reference",
+      "name": "text",
+      "description": "longText",
+      "notes": "longText",
+      "safetyRating": "text",
+      "otherMedia": "mediaSlot"
+    }
+  },
+  "networkSwitch": {
+    "version": 1,
+    "fields": {
+      "area": "reference",
+      "panel": "reference",
+      "name": "text",
+      "description": "longText",
+      "notes": "longText",
+      "manufacturer": "text",
+      "partNumber": "text",
+      "firmware": "text",
+      "drawingSet": "text",
+      "vlanList": "table",
+      "switchPorts": "switchPorts",
+      "managementPort": "ports",
+      "wiring": "table",
+      "size": "dimensions",
+      "clearance": "clearance",
+      "partNumberPhoto": "mediaSlot",
+      "deviceFront": "mediaSlot",
+      "otherMedia": "mediaSlot"
+    }
+  },
+  "device": {
+    "version": 1,
+    "fields": {
+      "area": "reference",
+      "panel": "reference",
+      "safetyCircuit": "reference",
+      "power": "reference",
+      "name": "text",
+      "description": "longText",
+      "notes": "longText",
+      "manufacturer": "text",
+      "partNumber": "text",
+      "firmware": "text",
+      "drawingSet": "text",
+      "ports": "ports",
+      "switchLinks": "derived",
+      "wiring": "table",
+      "parameters": "table",
+      "size": "dimensions",
+      "clearance": "clearance",
+      "partNumberPhoto": "mediaSlot",
+      "deviceFront": "mediaSlot",
+      "otherMedia": "mediaSlot"
+    }
+  },
+  "controller": {
+    "version": 1,
+    "fields": {
+      "area": "reference",
+      "panel": "reference",
+      "power": "reference",
+      "name": "text",
+      "description": "longText",
+      "notes": "longText",
+      "manufacturer": "text",
+      "partNumber": "text",
+      "firmware": "text",
+      "drawingSet": "text",
+      "cards": "children",
+      "size": "dimensions",
+      "clearance": "clearance",
+      "partNumberPhoto": "mediaSlot",
+      "deviceFront": "mediaSlot",
+      "otherMedia": "mediaSlot"
+    }
+  },
+  "card": {
+    "version": 1,
+    "fields": {
+      "type": "enum",
+      "name": "text",
+      "manufacturer": "text",
+      "partNumber": "text",
+      "firmware": "text",
+      "drawingSet": "text",
+      "ports": "ports",
+      "switchLinks": "derived",
+      "ioType": "enum",
+      "wiring": "table",
+      "cardFront": "mediaSlot",
+      "otherMedia": "mediaSlot"
+    }
+  }
+}

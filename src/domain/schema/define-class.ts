@@ -97,12 +97,16 @@ export interface ClassDefinition {
 
 /** Thrown when a class definition is unsound; lists every problem found. */
 export class ClassDefinitionError extends Error {
-  constructor(
-    readonly classId: string,
-    readonly problems: readonly string[],
-  ) {
+  /** ID of the class that failed. */
+  readonly classId: string;
+  /** Every problem found. */
+  readonly problems: readonly string[];
+
+  constructor(classId: string, problems: readonly string[]) {
     super(`Class "${classId}" is not sound:\n${problems.map((p) => `- ${p}`).join('\n')}`);
     this.name = 'ClassDefinitionError';
+    this.classId = classId;
+    this.problems = problems;
   }
 }
 

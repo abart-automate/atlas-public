@@ -30,9 +30,13 @@ export interface ProtocolRegistry {
 
 /** Thrown when a protocol list is unsound; lists every problem found. */
 export class ProtocolRegistryError extends Error {
-  constructor(readonly problems: readonly string[]) {
+  /** Every problem found. */
+  readonly problems: readonly string[];
+
+  constructor(problems: readonly string[]) {
     super(`Protocol registry is not sound:\n${problems.map((p) => `- ${p}`).join('\n')}`);
     this.name = 'ProtocolRegistryError';
+    this.problems = problems;
   }
 }
 
