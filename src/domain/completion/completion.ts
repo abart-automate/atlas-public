@@ -11,8 +11,9 @@ import {
   isFieldComplete,
   type ValidationContext,
 } from '../fields/field-type-registry.ts';
-import { applicableFields } from '../schema/conditions.ts';
+import { applicableFields, valueAtPath } from '../schema/conditions.ts';
 import type { ClassDefinition } from '../schema/define-class.ts';
+import { walkFields } from '../schema/field-tree.ts';
 
 /** Required items complete, out of required items in total. */
 export interface Completion {
@@ -34,7 +35,10 @@ export interface RecordCompletion extends Completion {
 /** No required items. */
 export const NOTHING_REQUIRED: Completion = { done: 0, total: 0 };
 
-/** The sum of completions, such as a record's sections or a Controller and its Cards. */
+/**
+ * The sum of completions, by items rather than by percentages: a record's sections, a Controller
+ * and its Cards, or the records of a Panel, Area or Project.
+ */
 export function sumCompletion(parts: readonly Completion[]): Completion {
   return parts.reduce(
     (sum, part) => ({ done: sum.done + part.done, total: sum.total + part.total }),
@@ -69,27 +73,61 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
 }
 
 /**
+ * The completion of a child record by ID (a Card in a Controller), itself rolled up, or
+ * `undefined` when the child is not known.
+ */
+export type ChildCompletion = (childId: string) => Completion | undefined;
+
+/**
  * The completion of a record of class `definition` holding `data`. Fields that do not apply to the
  * record (conditional fields whose condition is not met) are not counted.
+ *
+ * With `childCompletion`, the required items of each child record (a Controller's Cards) are added
+ * to the section holding the `children` field and to the total. A child that is not known adds
+ * nothing.
  */
 export function recordCompletion(
   definition: ClassDefinition,
   data: unknown,
   context: ValidationContext = {},
+  childCompletion?: ChildCompletion,
 ): RecordCompletion {
   const values = isObject(data) ? data : {};
-  const applicable = new Map(
-    applicableFields(definition.fields, values).map((field) => [field.id, field]),
-  );
+  const fields = applicableFields(definition.fields, values);
+  const applicable = new Map(fields.map((field) => [field.id, field]));
+  const children = childItems(fields, values, childCompletion);
   const sections = definition.sections.map(({ id, label, fieldIds }) => ({
     id,
     label,
     ...sumCompletion(
       fieldIds.flatMap((fieldId) => {
         const field = applicable.get(fieldId);
-        return field === undefined ? [] : [itemsOf(field, values[fieldId], context)];
+        if (field === undefined) return [];
+        return [itemsOf(field, values[fieldId], context), ...(children.get(fieldId) ?? [])];
       }),
     ),
   }));
   return { ...sumCompletion(sections), sections };
+}
+
+/** The completions of the children each top-level field holds (itself or in its groups). */
+function childItems(
+  fields: readonly FieldDefinition[],
+  values: Readonly<Record<string, unknown>>,
+  childCompletion: ChildCompletion | undefined,
+): Map<string, Completion[]> {
+  const items = new Map<string, Completion[]>();
+  if (childCompletion === undefined) return items;
+  walkFields(fields, (path, field) => {
+    if (field.type !== 'children') return;
+    const ids = valueAtPath(values, path);
+    if (!Array.isArray(ids)) return;
+    const topLevel = path.split('.')[0] ?? path;
+    for (const id of new Set(ids)) {
+      const completion = typeof id === 'string' ? childCompletion(id) : undefined;
+      if (completion !== undefined)
+        items.set(topLevel, [...(items.get(topLevel) ?? []), completion]);
+    }
+  });
+  return items;
 }

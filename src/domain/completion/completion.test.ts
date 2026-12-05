@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardClass } from '../classes/device-classes.ts';
+import { cardClass, controllerClass } from '../classes/device-classes.ts';
 import { panelClass } from '../classes/site-classes.ts';
 import type { FieldDefinition } from '../fields/field-definition.ts';
 import { defineClass, include, nest, type SharedGroup } from '../schema/define-class.ts';
@@ -147,6 +147,60 @@ describe('completion of shipped classes', () => {
     expect(recordCompletion(cardClass, {}).total).toBe(6);
     expect(recordCompletion(cardClass, { type: 'io' }).total).toBe(7);
     expect(recordCompletion(cardClass, { type: 'network' })).toMatchObject({ done: 1, total: 7 });
+  });
+});
+
+describe('children roll-up', () => {
+  const cards: Record<string, unknown> = {
+    c1: { type: 'io', name: 'Slot 1', ioType: 'digital' },
+    c2: { type: 'network', name: 'Slot 2' },
+  };
+  const childCompletion = (id: string) =>
+    id in cards ? recordCompletion(cardClass, cards[id]) : undefined;
+  const details = (completion: ReturnType<typeof recordCompletion>) =>
+    completion.sections.find((section) => section.id === 'details');
+
+  it("adds a Controller's Cards' required items to its own", () => {
+    const data = { name: 'Rack 1', cards: ['c1', 'c2'] };
+    const own = recordCompletion(controllerClass, data);
+    expect(own).toMatchObject({ done: 2, total: 7 });
+    const rolled = recordCompletion(controllerClass, data, {}, childCompletion);
+    expect(rolled).toMatchObject({ done: 2 + 3 + 2, total: 7 + 7 + 7 });
+    expect(details(rolled)).toMatchObject({ done: 1 + 3 + 2, total: 1 + 7 + 7 });
+  });
+
+  it('adds nothing for unknown or repeated children', () => {
+    const rolled = recordCompletion(
+      controllerClass,
+      { cards: ['c1', 'c1', 'gone'] },
+      {},
+      childCompletion,
+    );
+    expect(details(rolled)).toMatchObject({ done: 0 + 3, total: 1 + 7 });
+    expect(recordCompletion(controllerClass, { cards: 'c1' }, {}, childCompletion).total).toBe(7);
+  });
+
+  it('finds children inside a group too', () => {
+    const rack = defineClass({
+      id: 'rack',
+      label: 'Rack',
+      version: 1,
+      parts: [
+        nest('slots', 'Slots', [
+          {
+            id: 'cards',
+            type: 'children',
+            label: 'Cards',
+            childClass: 'card',
+            required: false,
+            hidden: false,
+          },
+        ]),
+      ],
+    });
+    expect(
+      recordCompletion(rack, { slots: { cards: ['c2', 5] } }, {}, childCompletion),
+    ).toMatchObject({ done: 2, total: 7 });
   });
 });
 
