@@ -10,6 +10,9 @@ import type { FieldCondition, FieldDefinition, GroupField } from '../fields/fiel
 import { conditionProblems } from './conditions.ts';
 import { fieldPath } from '../fields/field-type-registry.ts';
 
+/** The top-level field ID user attribute values appear under; no class field may use it. */
+export const RESERVED_FIELD_ID = 'userData';
+
 /** A versioned list of fields that several classes share, such as `identity`. */
 export interface SharedGroup {
   readonly id: string;
@@ -186,6 +189,9 @@ export function defineClass(spec: ClassSpec): ClassDefinition {
   for (const path of pending.keys()) problems.push(`override "${path}" matches no field`);
 
   const ids = fields.map((field) => field.id);
+  if (ids.includes(RESERVED_FIELD_ID)) {
+    problems.push(`field ID "${RESERVED_FIELD_ID}" is reserved for user attributes`);
+  }
   for (const id of new Set(ids.filter((value, index) => ids.indexOf(value) !== index))) {
     problems.push(`duplicate field "${id}"`);
   }
