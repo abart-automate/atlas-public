@@ -21,7 +21,10 @@ export interface SharedGroup {
 /** What a class may change about a field it takes from a group. The field's ID and type are fixed. */
 export type FieldOverride = Partial<
   Pick<FieldDefinition, 'label' | 'hidden' | 'required' | 'minCount' | 'help' | 'proposed'>
->;
+> & {
+  /** References only: whether more than one record may be linked. */
+  readonly multiple?: boolean;
+};
 
 /** A shared group's fields placed directly in the enclosing level. */
 export interface Inclusion {
@@ -29,6 +32,8 @@ export interface Inclusion {
   readonly group: SharedGroup;
   /** Only these field IDs of the group, in the group's order (e.g. a placement subset). */
   readonly only?: readonly string[];
+  /** A condition put on every included field, such as Card ports for some card types only. */
+  readonly when?: FieldCondition;
 }
 
 /** A group field of the class, built from parts. */
@@ -45,8 +50,17 @@ export interface Nesting {
 export type Part = FieldDefinition | Inclusion | Nesting;
 
 /** Places a shared group's fields here, optionally only some of them. */
-export function include(group: SharedGroup, only?: readonly string[]): Inclusion {
-  return only === undefined ? { kind: 'include', group } : { kind: 'include', group, only };
+export function include(
+  group: SharedGroup,
+  only?: readonly string[],
+  when?: FieldCondition,
+): Inclusion {
+  return {
+    kind: 'include',
+    group,
+    ...(only === undefined ? {} : { only }),
+    ...(when === undefined ? {} : { when }),
+  };
 }
 
 /** Builds a group field from parts, such as `input` from `electricalRating` plus `wiring`. */
@@ -113,7 +127,7 @@ export function defineClass(spec: ClassSpec): ClassDefinition {
         };
         return [group];
       }
-      const { group, only } = part;
+      const { group, only, when } = part;
       const used = groups[group.id];
       if (used !== undefined && used !== group.version) {
         problems.push(
@@ -121,13 +135,13 @@ export function defineClass(spec: ClassSpec): ClassDefinition {
         );
       }
       groups[group.id] = group.version;
-      if (only === undefined) return [...group.fields];
-      for (const id of only) {
+      for (const id of only ?? []) {
         if (!group.fields.some((field) => field.id === id)) {
           problems.push(`group "${group.id}" has no field "${id}"`);
         }
       }
-      return group.fields.filter((field) => only.includes(field.id));
+      const picked = group.fields.filter((field) => only?.includes(field.id) ?? true);
+      return when === undefined ? picked : picked.map((field) => ({ ...field, when }));
     });
 
   /** Applies the overrides, removing each one used from `pending`. */
@@ -137,7 +151,10 @@ export function defineClass(spec: ClassSpec): ClassDefinition {
       const path = fieldPath(parent, field.id);
       const override = pending.get(path);
       pending.delete(path);
-      const changed = { ...field, ...override };
+      if (override?.multiple !== undefined && field.type !== 'reference') {
+        problems.push(`override "${path}" sets multiple, but the field is not a reference`);
+      }
+      const changed = { ...field, ...override } as FieldDefinition;
       return changed.type === 'group'
         ? { ...changed, fields: applyOverrides(changed.fields, path) }
         : changed;

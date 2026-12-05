@@ -175,6 +175,60 @@ describe('defineClass', () => {
     ).toEqual(['group "identity" is used at versions 1 and 2']);
   });
 
+  it('puts an inclusion condition on every included field', () => {
+    const kind = {
+      id: 'kind',
+      type: 'enum',
+      label: 'Kind',
+      required: true,
+      hidden: false,
+      options: [{ value: 'io', label: 'IO' }],
+    } as const;
+    const when = { path: 'kind', values: ['io'] };
+    const card = defineClass({
+      id: 'c',
+      label: 'C',
+      version: 1,
+      parts: [kind, include(rating, ['voltage', 'phase'], when), include(identity, ['name'])],
+    });
+    expect(card.fields.map((field) => [field.id, field.when])).toEqual([
+      ['kind', undefined],
+      ['voltage', when],
+      ['phase', when],
+      ['name', undefined],
+    ]);
+    expect(rating.fields[0]?.when).toBeUndefined();
+  });
+
+  it('lets a reference allow many records, and only a reference', () => {
+    const link = {
+      id: 'power',
+      type: 'reference',
+      label: 'Power',
+      target: 'power',
+      multiple: false,
+      required: false,
+      hidden: false,
+    } as const;
+    const device = defineClass({
+      id: 'd',
+      label: 'D',
+      version: 1,
+      parts: [link],
+      overrides: { power: { multiple: true } },
+    });
+    expect(findField(device.fields, 'power')).toMatchObject({ multiple: true });
+    expect(
+      problemsOf({
+        id: 'c',
+        label: 'C',
+        version: 1,
+        parts: [text('name')],
+        overrides: { name: { multiple: true } },
+      }),
+    ).toEqual(['override "name" sets multiple, but the field is not a reference']);
+  });
+
   it('checks every field definition', () => {
     expect(problemsOf({ id: 'c', label: 'C', version: 1, parts: [text('Bad')] })).toEqual([
       'Bad: field ID must be camelCase',
