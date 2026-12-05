@@ -1,0 +1,22 @@
+import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+
+/** A device spike reachable at `#/spike/<name>`. */
+export interface SpikeDefinition {
+  /** Route name; also the name of its write-up. */
+  name: string;
+  title: string;
+  /** What it measures, shown in the spike list. */
+  summary: string;
+  /** Loaded only when opened, so spikes add nothing to the normal app's start-up. */
+  Page: LazyExoticComponent<ComponentType>;
+}
+
+/** All spikes, in task order. */
+export const SPIKES: readonly SpikeDefinition[] = [
+  {
+    name: 'camera-resolution',
+    title: 'Camera resolution',
+    summary: 'Phone camera (file input) vs in-app camera: pixels, file size, time per shot.',
+    Page: lazy(() => import('./camera-resolution.tsx')),
+  },
+];

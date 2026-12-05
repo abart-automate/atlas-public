@@ -5,3 +5,5 @@
  */
 export { AppShell } from './app-shell.tsx';
 export { setupIonic } from './ionic-setup.ts';
+export { SpikeHost } from './spikes/spike-host.tsx';
+export { useSpikeRoute } from './spikes/spike-route.ts';
