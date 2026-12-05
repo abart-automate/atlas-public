@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.e2e.json",
     "lint": "eslint . && prettier --check . && node scripts/check-import-boundaries.ts",
-    "test": "vitest run",
+    "test": "node scripts/run-vitest.ts run",
     "test:e2e": "playwright test"
   },
   "dependencies": {

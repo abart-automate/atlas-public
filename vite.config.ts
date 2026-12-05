@@ -2,6 +2,16 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { resolveBasePath } from './scripts/base-path.ts';
+import { hasLowerDriveLetter } from './scripts/drive-letter.ts';
+
+// Vitest started from a lower-case Windows drive letter loads itself twice and every suite fails
+// with "reading 'config'" (see scripts/drive-letter.ts). `npm test` avoids it; say so plainly here.
+if (process.env.VITEST !== undefined && hasLowerDriveLetter(process.cwd())) {
+  throw new Error(
+    `Vitest was started from "${process.cwd()}", whose drive letter is lower case. ` +
+      'Run `npm test` (it fixes the case), or start from the upper-case path.',
+  );
+}
 
 /** Minimum coverage (%) required of each gated layer (src/domain, src/persistence). */
 const COVERAGE_GATE = { lines: 90, functions: 90, branches: 90, statements: 90 };
