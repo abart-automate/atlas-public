@@ -10,7 +10,13 @@
 const DB_NAME = 'atlas-spikes';
 
 /** Object stores, one per kind of spike data. Append only: the position sets the DB version. */
-export const SPIKE_STORES = ['captures', 'quota', 'quota-meta'] as const;
+export const SPIKE_STORES = [
+  'captures',
+  'quota',
+  'quota-meta',
+  'export-media',
+  'export-staging',
+] as const;
 
 /** Name of one spike object store. */
 export type SpikeStore = (typeof SPIKE_STORES)[number];

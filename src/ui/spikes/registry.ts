@@ -43,4 +43,10 @@ export const SPIKES: readonly SpikeDefinition[] = [
     summary: 'Writes up to 3 GB in 100 MB steps; quota estimate vs actual, and data survival.',
     Page: lazy(() => import('./storage-quota.tsx')),
   },
+  {
+    name: 'large-export',
+    title: 'Large export',
+    summary: 'Streams up to 2 GB into ZIP parts and shares each; time, memory and part size.',
+    Page: lazy(() => import('./large-export.tsx')),
+  },
 ];
