@@ -9,4 +9,6 @@ export * from './fields/field-type-registry.ts';
 export * from './fields/media-kinds.ts';
 export * from './fields/check-definition.ts';
 export * from './schema/define-class.ts';
+export * from './schema/field-tree.ts';
+export * from './schema/conditions.ts';
 export * from './record-envelope.ts';

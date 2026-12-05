@@ -38,6 +38,15 @@ export const MEDIA_KINDS = ['image', 'video', 'audio'] as const;
 /** A kind of media. */
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
+/**
+ * A condition on another field of the same record: met when the field at `path` (from the record
+ * root, such as `type`) holds one of `values`.
+ */
+export interface FieldCondition {
+  readonly path: string;
+  readonly values: readonly (string | boolean)[];
+}
+
 /** What every field definition has, whatever its type. */
 interface FieldBase<T extends FieldType> {
   /** Permanent ID: never renamed or reused once shipped. Labels may change instead. */
@@ -53,6 +62,9 @@ interface FieldBase<T extends FieldType> {
   readonly minCount?: number;
   /** Optional help text shown with the field. */
   readonly help?: string;
+  /** When set, the field applies only while the condition is met; otherwise it is neither
+   * validated nor counted. */
+  readonly when?: FieldCondition;
 }
 
 /** A single-line text field. */

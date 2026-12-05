@@ -3,13 +3,12 @@ import type { FieldDefinition, TextField } from '../fields/field-definition.ts';
 import {
   ClassDefinitionError,
   defineClass,
-  findField,
   include,
   nest,
-  walkFields,
   type ClassSpec,
   type SharedGroup,
 } from './define-class.ts';
+import { findField, walkFields } from './field-tree.ts';
 
 const text = (id: string, required = false): TextField => ({
   id,

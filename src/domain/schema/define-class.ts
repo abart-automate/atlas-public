@@ -6,7 +6,8 @@
  * @packageDocumentation
  */
 import { definitionProblems } from '../fields/check-definition.ts';
-import type { FieldDefinition, GroupField } from '../fields/field-definition.ts';
+import type { FieldCondition, FieldDefinition, GroupField } from '../fields/field-definition.ts';
+import { conditionProblems } from './conditions.ts';
 import { fieldPath } from '../fields/field-type-registry.ts';
 
 /** A versioned list of fields that several classes share, such as `identity`. */
@@ -37,6 +38,7 @@ export interface Nesting {
   readonly label: string;
   readonly parts: readonly Part[];
   readonly required?: boolean;
+  readonly when?: FieldCondition;
 }
 
 /** One part of a class or nested group: a field, a shared group's fields, or a nested group. */
@@ -52,7 +54,7 @@ export function nest(
   id: string,
   label: string,
   parts: readonly Part[],
-  options: { readonly required?: boolean } = {},
+  options: { readonly required?: boolean; readonly when?: FieldCondition } = {},
 ): Nesting {
   return { kind: 'nest', id, label, parts, ...options };
 }
@@ -90,35 +92,6 @@ export class ClassDefinitionError extends Error {
   }
 }
 
-/**
- * Calls `visit` for every field in `fields` and inside their groups, parents first.
- *
- * @param parent - path of the enclosing group, `''` at the top level
- */
-export function walkFields(
-  fields: readonly FieldDefinition[],
-  visit: (path: string, field: FieldDefinition) => void,
-  parent = '',
-): void {
-  for (const field of fields) {
-    const path = fieldPath(parent, field.id);
-    visit(path, field);
-    if (field.type === 'group') walkFields(field.fields, visit, path);
-  }
-}
-
-/** The field at `path` (such as `input.voltage`), or `undefined`. */
-export function findField(
-  fields: readonly FieldDefinition[],
-  path: string,
-): FieldDefinition | undefined {
-  let found: FieldDefinition | undefined;
-  walkFields(fields, (p, field) => {
-    if (p === path) found = field;
-  });
-  return found;
-}
-
 /** Builds and checks a class. Throws a {@link ClassDefinitionError} listing every problem. */
 export function defineClass(spec: ClassSpec): ClassDefinition {
   const problems: string[] = [];
@@ -136,6 +109,7 @@ export function defineClass(spec: ClassSpec): ClassDefinition {
           required: part.required ?? false,
           hidden: false,
           fields: resolve(part.parts),
+          ...(part.when === undefined ? {} : { when: part.when }),
         };
         return [group];
       }
@@ -177,6 +151,7 @@ export function defineClass(spec: ClassSpec): ClassDefinition {
     problems.push(`duplicate field "${id}"`);
   }
   problems.push(...fields.flatMap((field) => definitionProblems(field)));
+  problems.push(...conditionProblems(fields));
   if (!Number.isInteger(spec.version) || spec.version < 1) {
     problems.push('version must be a whole number, 1 or more');
   }
