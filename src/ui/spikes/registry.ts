@@ -19,4 +19,10 @@ export const SPIKES: readonly SpikeDefinition[] = [
     summary: 'Phone camera (file input) vs in-app camera: pixels, file size, time per shot.',
     Page: lazy(() => import('./camera-resolution.tsx')),
   },
+  {
+    name: 'multi-capture',
+    title: 'Multi-capture',
+    summary: 'Shots per minute: "Take another" loop vs continuous in-app capture, saved at once.',
+    Page: lazy(() => import('./multi-capture.tsx')),
+  },
 ];
