@@ -12,4 +12,6 @@ export * from './schema/define-class.ts';
 export * from './schema/field-tree.ts';
 export * from './schema/conditions.ts';
 export * from './groups/shared-groups.ts';
+export * from './protocols/protocol-registry.ts';
+export * from './protocols/protocols.ts';
 export * from './record-envelope.ts';
