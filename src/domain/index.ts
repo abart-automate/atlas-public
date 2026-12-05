@@ -11,4 +11,5 @@ export * from './fields/check-definition.ts';
 export * from './schema/define-class.ts';
 export * from './schema/field-tree.ts';
 export * from './schema/conditions.ts';
+export * from './groups/shared-groups.ts';
 export * from './record-envelope.ts';

@@ -62,6 +62,11 @@ interface FieldBase<T extends FieldType> {
   readonly minCount?: number;
   /** Optional help text shown with the field. */
   readonly help?: string;
+  /**
+   * What about this field is proposed rather than settled (options, units, type), for the product
+   * owner to confirm at gate G1. Removed once confirmed.
+   */
+  readonly proposed?: string;
   /** When set, the field applies only while the condition is met; otherwise it is neither
    * validated nor counted. */
   readonly when?: FieldCondition;
