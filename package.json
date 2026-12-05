@@ -1,0 +1,30 @@
+{
+  "name": "controls-atlas",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Controls Atlas: offline-first PWA for recording industrial controls equipment in the field.",
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
+    "lint": "node -e \"console.log('lint: not configured yet (Phase 0 task A3)')\"",
+    "test": "node -e \"console.log('test: not configured yet (Phase 0 task A4)')\""
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.1"
+  }
+}
