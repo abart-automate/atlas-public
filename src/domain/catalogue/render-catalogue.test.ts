@@ -3,7 +3,7 @@ import { CLASSES } from '../classes/class-registry.ts';
 import { PROTOCOLS } from '../protocols/protocols.ts';
 import { defineClass } from '../schema/define-class.ts';
 import { walkFields } from '../schema/field-tree.ts';
-import { renderCatalogue } from './render-catalogue.ts';
+import { proposedValues, renderCatalogue } from './render-catalogue.ts';
 
 const catalogue = renderCatalogue(CLASSES.all, PROTOCOLS.all);
 
@@ -22,7 +22,11 @@ function classText(label: string): string {
 describe('the shipped catalogue', () => {
   it('lists every class with its version and shared groups, in order', () => {
     const headings = catalogue.split('\n').filter((line) => line.startsWith('## '));
-    expect(headings).toEqual([...CLASSES.all.map((c) => `## ${c.label}`), '## Protocols']);
+    expect(headings).toEqual([
+      '## Proposed values',
+      ...CLASSES.all.map((c) => `## ${c.label}`),
+      '## Protocols',
+    ]);
     for (const definition of CLASSES.all) {
       const text = classText(definition.label);
       expect(text).toContain(`Class \`${definition.id}\`, version ${String(definition.version)}.`);
@@ -55,6 +59,41 @@ describe('the shipped catalogue', () => {
         if (field.proposed !== undefined) expect(row).toContain(field.proposed.slice(0, 20));
       });
     }
+  });
+
+  it('starts with every proposed value once, listing each place it appears', () => {
+    const proposed = proposedValues(CLASSES.all, PROTOCOLS.all);
+    const places = proposed.flatMap(({ where }) => where);
+    const list = catalogue.slice(0, catalogue.indexOf('\n## Project\n'));
+    const listRows = list.split('\n').filter((line) => line.startsWith('| `'));
+    expect(listRows).toHaveLength(proposed.length);
+    const check = (where: string, label: string, note: string) => {
+      expect(
+        places.filter((place) => place === where),
+        where,
+      ).toHaveLength(1);
+      const entry = proposed.find((value) => value.where.includes(where));
+      expect(entry).toMatchObject({ label, proposed: note });
+      expect(listRows.filter((row) => row.includes(`\`${where}\``))).toHaveLength(1);
+    };
+    for (const definition of CLASSES.all) {
+      walkFields(definition.fields, (path, field) => {
+        if (field.proposed !== undefined)
+          check(`${definition.id}.${path}`, field.label, field.proposed);
+      });
+    }
+    for (const protocol of PROTOCOLS.all) {
+      for (const field of [...protocol.networkFields, ...protocol.portFields]) {
+        if (field.proposed !== undefined) {
+          check(`protocols.${protocol.id}.${field.id}`, field.label, field.proposed);
+        }
+      }
+    }
+    expect(proposed.find((value) => value.label === 'Part number photo')?.where).toEqual([
+      'power.partNumberPhoto',
+      'networkSwitch.partNumberPhoto',
+      'device.partNumberPhoto',
+    ]);
   });
 
   it('lists every protocol with its network settings and port parameters', () => {

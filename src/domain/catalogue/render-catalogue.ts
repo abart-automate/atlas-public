@@ -145,8 +145,42 @@ function renderProtocol(protocol: Protocol): string {
   ].join('\n\n');
 }
 
+/** One proposed value: what about it is proposed, and every place it appears. */
+export interface ProposedValue {
+  /** Each `classId.fieldPath` or `protocols.protocolId.fieldId` it appears at, in order. */
+  readonly where: readonly string[];
+  readonly label: string;
+  readonly proposed: string;
+}
+
 /**
- * The whole catalogue as Markdown: every class in order (groups, sections, field paths, types,
+ * Every value marked proposed, in catalogue order: the list the product owner signs off at G1.
+ * The same proposal in several places (a shared field, a protocol's settings shown in the Network
+ * class) is one entry listing every place, so each is decided once.
+ */
+export function proposedValues(
+  classes: readonly ClassDefinition[],
+  protocols: readonly Protocol[],
+): ProposedValue[] {
+  const found = new Map<string, { where: string[]; label: string; proposed: string }>();
+  const collect = (prefix: string, fields: readonly FieldDefinition[]) => {
+    walkFields(fields, (path, field) => {
+      if (field.proposed === undefined) return;
+      const key = JSON.stringify([field.label, field.proposed]);
+      const entry = found.get(key) ?? { where: [], label: field.label, proposed: field.proposed };
+      entry.where.push(`${prefix}.${path}`);
+      found.set(key, entry);
+    });
+  };
+  for (const definition of classes) collect(definition.id, definition.fields);
+  for (const protocol of protocols) {
+    collect(`protocols.${protocol.id}`, [...protocol.networkFields, ...protocol.portFields]);
+  }
+  return [...found.values()];
+}
+
+/**
+ * The whole catalogue as Markdown: the proposed values for G1, every class in order (groups, sections, field paths, types,
  * options, required defaults, media minimums, conditions, proposed values), then every protocol.
  * The output depends only on its inputs, so regenerating unchanged definitions changes nothing.
  */
@@ -160,6 +194,16 @@ export function renderCatalogue(
       'Do not edit: change the definitions and regenerate.',
     'Required is the default; users can change it in Settings. "At least n" on a media slot is ' +
       'its minimum. Proposed values await sign-off at gate G1.',
+    '## Proposed values',
+    'Every value marked proposed, for sign-off at gate G1. Each is also shown with its field below.',
+    table(
+      ['Where', 'Label', 'Proposed'],
+      proposedValues(classes, protocols).map(({ where, label, proposed }) => [
+        where.map(code).join(', '),
+        label,
+        proposed,
+      ]),
+    ),
     ...classes.map(renderClass),
     '## Protocols',
     ...protocols.map(renderProtocol),
