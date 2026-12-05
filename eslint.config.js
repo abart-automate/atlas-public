@@ -6,7 +6,8 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 /**
- * Allowed import directions between the layers in src/ (see CLAUDE.md › Architecture).
+ * Allowed import directions between the layers in src/. The domain layer is pure and imports
+ * nothing; each layer above it may use only the layers below it.
  * A layer may import only the layers listed for it. Everything else in src/ outside these
  * folders (main.tsx, app.tsx) is the composition root and may import any layer.
  */
@@ -44,7 +45,7 @@ function boundaryConfig(layer, allowed) {
   if (forbidden.length > 0) {
     patterns.push({
       regex: `^(\\.\\./)+(${forbidden.join('|')})(/|$)`,
-      message: `The ${layer} layer may import only: ${allowed.join(', ') || 'no other layer'}. See CLAUDE.md › Architecture.`,
+      message: `The ${layer} layer may import only: ${allowed.join(', ') || 'no other layer'}. See LAYER_IMPORTS in eslint.config.js.`,
     });
   }
   if (layer === 'domain') {

@@ -17,7 +17,7 @@ interface TabDefinition {
   icon: string;
 }
 
-/** The tab bar, in order (DECISIONS.md › UI: "Tab bar: Hierarchy, Panels, Devices, Networks, More"). */
+/** The tab bar, in display order. */
 const TABS: readonly TabDefinition[] = [
   { id: 'hierarchy', label: 'Hierarchy', icon: layersOutline },
   { id: 'panels', label: 'Panels', icon: gridOutline },
@@ -28,7 +28,8 @@ const TABS: readonly TabDefinition[] = [
 
 /**
  * The app shell: Ionic app root with a bottom tab bar and one empty page per tab.
- * Uses Ionic's router-less tabs; routing (drill-in navigation, deep links) is chosen in Phase 5.
+ * Uses Ionic's router-less tabs; a router is added when drill-in navigation and deep links are
+ * built.
  */
 export function AppShell() {
   return (

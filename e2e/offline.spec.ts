@@ -1,6 +1,6 @@
 /**
  * Offline: once the service worker has precached the app shell, the app launches with no
- * network. Real-device install checks (iPhone, Android) are Phase 0 task B7.
+ * network. Install and offline launch on real iPhones and Android phones are checked by hand.
  *
  * @packageDocumentation
  */
@@ -14,7 +14,7 @@ test('app shell launches offline after the first visit', async ({
 }) => {
   test.skip(
     browserName === 'webkit',
-    'Playwright WebKit does not run service workers; iOS offline is checked on a real iPhone (B7).',
+    'Playwright WebKit does not run service workers; iOS offline is checked on a real iPhone.',
   );
 
   await page.goto('./');

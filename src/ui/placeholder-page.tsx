@@ -7,8 +7,7 @@ export interface PlaceholderPageProps {
 }
 
 /**
- * An empty page with an iOS-style large title, used for each tab until its real screen is built
- * in Phase 5.
+ * An empty page with an iOS-style large title, used for each tab until its real screen is built.
  */
 export function PlaceholderPage({ title }: PlaceholderPageProps) {
   return (

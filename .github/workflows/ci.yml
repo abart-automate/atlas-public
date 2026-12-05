@@ -78,7 +78,7 @@ jobs:
       - name: Build for Pages
         run: npm run build
         env:
-          # Pages serves a project site at /<repo>/; never hard-code it (CLAUDE.md › Platform facts).
+          # Pages serves a project site at /<repo>/; the base path is never hard-coded.
           VITE_BASE: /${{ github.event.repository.name }}/
 
       - uses: actions/configure-pages@v6

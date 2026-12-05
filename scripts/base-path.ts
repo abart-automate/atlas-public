@@ -1,7 +1,7 @@
 /**
  * Resolves the URL path the app is served under. GitHub Pages serves it at `/<repo>/`, an
  * internal server may use another path, and local development uses `/`; the value comes from the
- * `VITE_BASE` environment variable so it is never hard-coded (CLAUDE.md › Platform facts).
+ * `VITE_BASE` environment variable so it is never hard-coded.
  *
  * @packageDocumentation
  */

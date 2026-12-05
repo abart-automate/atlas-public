@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { resolveBasePath } from './scripts/base-path.ts';
 
-/** Minimum coverage (%) required of each gated layer, per CLAUDE.md › Code standards. */
+/** Minimum coverage (%) required of each gated layer (src/domain, src/persistence). */
 const COVERAGE_GATE = { lines: 90, functions: 90, branches: 90, statements: 90 };
 
 /**
@@ -14,7 +14,7 @@ const PRECACHE_MAX_BYTES = 5 * 1024 * 1024;
 
 /**
  * URL path the app is served under, from `VITE_BASE` (e.g. `/atlas-public/` on GitHub Pages).
- * Used for asset URLs and the service worker's URL and scope. The web app manifest (task B2)
+ * Used for asset URLs and the service worker's URL and scope. The web app manifest
  * takes its start_url and scope from the same value.
  */
 const BASE_PATH = resolveBasePath(process.env['VITE_BASE']);
@@ -36,7 +36,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      // A new worker waits until the user accepts "Update available" (task B4), so an update
+      // A new worker waits until the user accepts "Update available", so an update
       // never reloads the app in the middle of an edit.
       registerType: 'prompt',
       includeManifestIcons: false,
