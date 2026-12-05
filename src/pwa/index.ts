@@ -11,3 +11,10 @@ export {
   type UpdatePrompt,
   type UpdatePromptListener,
 } from './update-prompt.ts';
+export {
+  estimate,
+  requestPersistentStorage,
+  type PersistenceStatus,
+  type StorageApi,
+  type StorageEstimate,
+} from './storage.ts';
