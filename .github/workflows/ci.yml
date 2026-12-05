@@ -83,9 +83,14 @@ jobs:
 
       - uses: actions/configure-pages@v6
 
+      # One artifact name per attempt: "Re-run failed jobs" keeps the first attempt's artifact, and
+      # deploy-pages fails if two artifacts in a run share a name.
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+          name: github-pages-${{ github.run_attempt }}
 
       - id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
