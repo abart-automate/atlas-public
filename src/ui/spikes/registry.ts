@@ -25,4 +25,10 @@ export const SPIKES: readonly SpikeDefinition[] = [
     summary: 'Shots per minute: "Take another" loop vs continuous in-app capture, saved at once.',
     Page: lazy(() => import('./multi-capture.tsx')),
   },
+  {
+    name: 'media-import',
+    title: 'Media import',
+    summary: 'Pick many photos and videos from Photos and Files; check names and originals.',
+    Page: lazy(() => import('./media-import.tsx')),
+  },
 ];
