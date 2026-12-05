@@ -3,4 +3,5 @@
  *
  * @packageDocumentation
  */
-export {};
+export { AppShell } from './app-shell.tsx';
+export { setupIonic } from './ionic-setup.ts';

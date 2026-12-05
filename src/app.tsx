@@ -1,6 +1,9 @@
+import { AppShell } from './ui/index.ts';
+
 /**
- * Root component. A placeholder until the Ionic tab layout lands in Phase 0 task A7.
+ * Root component and composition root: wires the layers together. For now it renders only the
+ * UI shell.
  */
 export function App() {
-  return <h1>Controls Atlas</h1>;
+  return <AppShell />;
 }

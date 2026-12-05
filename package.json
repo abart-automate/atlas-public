@@ -17,6 +17,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@ionic/react": "^9.0.15",
+    "ionicons": "^8.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
