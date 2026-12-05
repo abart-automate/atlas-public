@@ -6,4 +6,5 @@
 export * from './fields/field-definition.ts';
 export type * from './fields/field-values.ts';
 export * from './fields/field-type-registry.ts';
+export * from './fields/media-kinds.ts';
 export * from './record-envelope.ts';
