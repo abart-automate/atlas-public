@@ -59,6 +59,7 @@ function options(...pairs: readonly (readonly [string, string])[]): readonly Enu
 /** Name, description and notes: every class. Name is required everywhere. */
 export const identity: SharedGroup = {
   id: 'identity',
+  label: 'General',
   version: 1,
   fields: [
     text('name', 'Name', { required: true }),
@@ -73,6 +74,7 @@ export const identity: SharedGroup = {
  */
 export const placement: SharedGroup = {
   id: 'placement',
+  label: 'Location',
   version: 1,
   fields: [
     reference('area', 'Area', 'area'),
@@ -85,6 +87,7 @@ export const placement: SharedGroup = {
 /** Who made it and which part it is. Classes hide what they do not need (often firmware). */
 export const productIdentity: SharedGroup = {
   id: 'productIdentity',
+  label: 'Product',
   version: 1,
   fields: [
     text('manufacturer', 'Manufacturer'),
@@ -97,6 +100,7 @@ export const productIdentity: SharedGroup = {
 /** Supply or output rating: Power input and output, Panel nameplate. */
 export const electricalRating: SharedGroup = {
   id: 'electricalRating',
+  label: 'Electrical rating',
   version: 1,
   fields: [
     number('voltage', 'Voltage', 'V'),
@@ -139,7 +143,7 @@ export function physicalSizing({ backpanel = false } = {}): SharedGroup {
   if (backpanel) {
     fields.push({ id: 'backpanel', type: 'dimensions', label: 'Back panel (H × W)', ...optional });
   }
-  return { id: 'physicalSizing', version: 1, fields };
+  return { id: 'physicalSizing', label: 'Size and clearance', version: 1, fields };
 }
 
 /** `doorsClosed` → `Doors closed`. */
@@ -159,6 +163,7 @@ function mediaSlot(id: string, label: string): MediaSlotField {
 export function mediaSet(slots: readonly string[]): SharedGroup {
   return {
     id: 'mediaSet',
+    label: 'Photos and media',
     version: 1,
     fields: [
       ...slots.map((slot) => mediaSlot(slot, labelFromId(slot))),
@@ -173,6 +178,7 @@ export function mediaSet(slots: readonly string[]): SharedGroup {
  */
 export const ports: SharedGroup = {
   id: 'ports',
+  label: 'Ports',
   version: 1,
   fields: [
     { id: 'ports', type: 'ports', label: 'Ports', ...optional },
@@ -189,6 +195,7 @@ export const ports: SharedGroup = {
 /** Wiring labels: one row per terminal. Rows keep stable IDs for future point-to-point links. */
 export const wiring: SharedGroup = {
   id: 'wiring',
+  label: 'Wiring',
   version: 1,
   fields: [
     table('wiring', 'Wiring', [
@@ -202,6 +209,7 @@ export const wiring: SharedGroup = {
 /** Device parameters, such as drive settings: one row per parameter. */
 export const parameters: SharedGroup = {
   id: 'parameters',
+  label: 'Parameters',
   version: 1,
   fields: [
     table('parameters', 'Parameters', [
@@ -215,6 +223,7 @@ export const parameters: SharedGroup = {
 /** The VLANs a switch carries. */
 export const vlanList: SharedGroup = {
   id: 'vlanList',
+  label: 'VLANs',
   version: 1,
   fields: [
     {

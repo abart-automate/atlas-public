@@ -172,6 +172,11 @@ describe('group', () => {
     expect(isFieldComplete(rating, { ...complete, phase: '' })).toBe(true);
   });
 
+  it('ignores hidden fields, which the user cannot fill', () => {
+    const withHidden = { ...rating, fields: [...rating.fields, { ...text('tag'), hidden: true }] };
+    expect(isFieldComplete(withHidden, { voltage: '480', ports: [port({})] })).toBe(true);
+  });
+
   it('passes the context to the fields inside it', () => {
     const complete = { voltage: '480', ports: [port({ ipAddress: { value: 5 } })] };
     expect(isFieldComplete(rating, complete)).toBe(true);

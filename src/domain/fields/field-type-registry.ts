@@ -311,6 +311,7 @@ const group: FieldTypeHandler<'group'> = {
     field.fields.every(
       (child) =>
         !child.required ||
+        child.hidden ||
         !handlerOf(child).counted ||
         isFieldComplete(child, value[child.id], context),
     ),

@@ -13,6 +13,8 @@ import { fieldPath } from '../fields/field-type-registry.ts';
 /** A versioned list of fields that several classes share, such as `identity`. */
 export interface SharedGroup {
   readonly id: string;
+  /** Header of the form section the group's fields appear in. */
+  readonly label: string;
   /** Bumped on every change, so each change is tested against every class that uses the group. */
   readonly version: number;
   readonly fields: readonly FieldDefinition[];
@@ -85,6 +87,20 @@ export interface ClassSpec {
   readonly overrides?: Readonly<Record<string, FieldOverride>>;
 }
 
+/**
+ * One collapsible section of a record's form, with its own completion: a shared group the class
+ * includes, a nested group, or the class's own loose fields ({@link DETAILS_SECTION}).
+ */
+export interface Section {
+  readonly id: string;
+  readonly label: string;
+  /** IDs of the top-level fields in the section, in class order. */
+  readonly fieldIds: readonly string[];
+}
+
+/** The section holding fields a class adds directly rather than through a group. */
+export const DETAILS_SECTION = { id: 'details', label: 'Details' } as const;
+
 /** A built class: its fields, plus the shared groups (and versions) it was built from. */
 export interface ClassDefinition {
   readonly id: string;
@@ -93,6 +109,8 @@ export interface ClassDefinition {
   readonly fields: readonly FieldDefinition[];
   /** Shared group ID → version used. */
   readonly groups: Readonly<Record<string, number>>;
+  /** The form's sections in order. Every top-level field is in exactly one. */
+  readonly sections: readonly Section[];
 }
 
 /** Thrown when a class definition is unsound; lists every problem found. */
@@ -177,6 +195,39 @@ export function defineClass(spec: ClassSpec): ClassDefinition {
     problems.push('version must be a whole number, 1 or more');
   }
 
+  const sections = sectionsOf(spec.parts, problems);
+
   if (problems.length > 0) throw new ClassDefinitionError(spec.id, problems);
-  return { id: spec.id, label: spec.label, version: spec.version, fields, groups };
+  return { id: spec.id, label: spec.label, version: spec.version, fields, groups, sections };
+}
+
+/**
+ * The sections of a class built from `parts`, in order of first appearance. A shared group
+ * included twice (with different `only` lists) is one section. A section ID that two different
+ * sources would use (a nested group named like a shared group) is reported in `problems`.
+ */
+function sectionsOf(parts: readonly Part[], problems: string[]): Section[] {
+  const sections = new Map<string, { source: string; label: string; fieldIds: string[] }>();
+  for (const part of parts) {
+    const [id, label, source, fieldIds] =
+      'type' in part
+        ? [DETAILS_SECTION.id, DETAILS_SECTION.label, 'details', [part.id]]
+        : part.kind === 'nest'
+          ? [part.id, part.label, `nest ${part.id}`, [part.id]]
+          : [
+              part.group.id,
+              part.group.label,
+              `group ${part.group.id}`,
+              part.group.fields
+                .filter((field) => part.only?.includes(field.id) ?? true)
+                .map((field) => field.id),
+            ];
+    const section = sections.get(id);
+    if (section === undefined) sections.set(id, { source, label, fieldIds: [...fieldIds] });
+    else if (section.source === source) section.fieldIds.push(...fieldIds);
+    else problems.push(`section "${id}" would hold both ${section.source} and ${source}`);
+  }
+  return [...sections].flatMap(([id, { label, fieldIds }]) =>
+    fieldIds.length === 0 ? [] : [{ id, label, fieldIds }],
+  );
 }

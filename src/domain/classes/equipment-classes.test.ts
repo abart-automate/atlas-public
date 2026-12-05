@@ -12,10 +12,8 @@ describe('Power', () => {
       'name',
       'manufacturer',
       'partNumber',
-      'input',
       'input.voltage',
       'input.phase',
-      'output',
       'output.voltage',
       'output.amperage',
     ]);

@@ -20,6 +20,14 @@ describe('shipped classes', () => {
     expect(CLASSES.get('networkSwitch')?.label).toBe('Network Switch');
   });
 
+  it('put every top-level field in exactly one form section', () => {
+    for (const definition of CLASSES.all) {
+      const inSections = definition.sections.flatMap((section) => section.fieldIds).sort();
+      const ids = definition.fields.map((field) => field.id).sort();
+      expect(inSections, definition.id).toEqual(ids);
+    }
+  });
+
   it('link only to classes that exist', () => {
     expect(classRegistryProblems(CLASSES.all)).toEqual([]);
   });

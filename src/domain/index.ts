@@ -21,5 +21,6 @@ export * from './schema/class-registry.ts';
 export * from './classes/device-classes.ts';
 export * from './classes/class-registry.ts';
 export * from './validation/validate-record.ts';
+export * from './completion/completion.ts';
 export * from './classes/record-context.ts';
 export * from './record-envelope.ts';

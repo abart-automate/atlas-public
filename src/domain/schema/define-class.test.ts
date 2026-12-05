@@ -20,16 +20,19 @@ const text = (id: string, required = false): TextField => ({
 
 const identity: SharedGroup = {
   id: 'identity',
+  label: 'Identity',
   version: 1,
   fields: [text('name', true), text('notes')],
 };
 const rating: SharedGroup = {
   id: 'rating',
+  label: 'Rating',
   version: 2,
   fields: [text('voltage'), text('phase'), text('amperage')],
 };
 const placement: SharedGroup = {
   id: 'placement',
+  label: 'Placement',
   version: 1,
   fields: [text('area'), text('panel'), text('power')],
 };
@@ -92,6 +95,44 @@ describe('defineClass', () => {
   it('records the shared groups and versions it was built from', () => {
     expect(panel.groups).toEqual({ placement: 1, identity: 1, rating: 2 });
     expect(panel).toMatchObject({ id: 'panel', label: 'Control Panel', version: 1 });
+  });
+
+  it('makes a section per shared group and nested group, plus one for its own fields', () => {
+    expect(panel.sections).toEqual([
+      { id: 'placement', label: 'Placement', fieldIds: ['area'] },
+      { id: 'identity', label: 'Identity', fieldIds: ['name', 'notes'] },
+      { id: 'details', label: 'Details', fieldIds: ['location'] },
+      { id: 'nameplate', label: 'Nameplate', fieldIds: ['nameplate'] },
+    ]);
+  });
+
+  it('merges a section used twice, skips an empty one and rejects a clash', () => {
+    const spread = defineClass({
+      id: 'device',
+      label: 'Device',
+      version: 1,
+      parts: [
+        text('tag'),
+        include(placement, ['area']),
+        include(placement, []),
+        include(identity),
+        text('location'),
+        include(placement, ['power']),
+      ],
+    });
+    expect(spread.sections.map(({ id, fieldIds }) => [id, fieldIds])).toEqual([
+      ['details', ['tag', 'location']],
+      ['placement', ['area', 'power']],
+      ['identity', ['name', 'notes']],
+    ]);
+    expect(
+      problemsOf({
+        id: 'device',
+        label: 'Device',
+        version: 1,
+        parts: [include(identity), nest('identity', 'Identity', [text('tag')])],
+      }),
+    ).toContain('section "identity" would hold both group identity and nest identity');
   });
 
   it('applies overrides by path without changing the shared group', () => {

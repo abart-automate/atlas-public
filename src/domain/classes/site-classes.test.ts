@@ -41,7 +41,6 @@ describe('Control Panel', () => {
     expect(requiredPaths(panelClass)).toEqual([
       'area',
       'name',
-      'nameplate',
       'nameplate.voltage',
       'nameplate.phase',
       'nameplate.amperage',
