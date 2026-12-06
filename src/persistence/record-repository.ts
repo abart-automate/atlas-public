@@ -15,13 +15,17 @@ import {
   validateRecord,
   valueAtPath,
   walkFields,
+  withValueAt,
   type ClassDefinition,
   type ClassRegistry,
   type MigrationRegistry,
   type RecordIssue,
 } from '../domain/index.ts';
-import type { AtlasDatabase, RecordRow } from './database.ts';
+import type { AtlasDatabase, HistoryRow, RecordRow } from './database.ts';
 import type { Session } from './session.ts';
+
+/** How many undo steps each project keeps (DECISIONS › Undo). */
+export const HISTORY_STEPS = 200;
 
 /** What the repository works with. Injected, so tests can fix the session and the schema. */
 export interface RepositoryContext {
@@ -163,9 +167,7 @@ export class RecordRepository {
     const { db, session } = this.#context;
     this.#requireUserName();
     return db.transaction('rw', db.records, db.history, async (): Promise<SaveResult> => {
-      const stored = await db.records.get(recordId);
-      if (stored === undefined) throw new Error(`No record ${recordId}`);
-      const row = this.#migrated(this.#check(stored));
+      const row = await this.#stored(recordId);
       if (row.deleted) throw new Error(`Record ${recordId} is deleted`);
       const definition = this.#definition(row.classId);
       const field = findField(definition.fields, path);
@@ -188,6 +190,7 @@ export class RecordRepository {
         stamps: { ...row.stamps, ...Object.fromEntries(change.changes.map((c) => [c.path, at])) },
       };
       await db.records.put(record);
+      await this.#clearRedo(row.projectId);
       await db.history.bulkAdd(
         change.changes.map((c) => ({
           projectId: row.projectId,
@@ -199,8 +202,92 @@ export class RecordRepository {
           at,
         })),
       );
+      await this.#trimHistory(row.projectId);
       return { ok: true, record, warnings };
     });
+  }
+
+  /**
+   * Undoes the project's newest step that is not undone: every path in it goes back to its value
+   * before, newest first. Returns the records changed; none when there is nothing to undo.
+   */
+  async undo(projectId: string): Promise<RecordRow[]> {
+    return this.#replay(projectId, 'undo');
+  }
+
+  /** Redoes the project's oldest undone step. Returns the records changed; none when nothing. */
+  async redo(projectId: string): Promise<RecordRow[]> {
+    return this.#replay(projectId, 'redo');
+  }
+
+  /**
+   * Undo or redo of one step. The values are restored but stamped now, as for any edit, so merge
+   * sees the undo as the newest change (DECISIONS › Undo stamps). No validation: the values were
+   * valid when written.
+   */
+  async #replay(projectId: string, direction: 'undo' | 'redo'): Promise<RecordRow[]> {
+    const { db, session } = this.#context;
+    this.#requireUserName();
+    return db.transaction('rw', db.records, db.history, async () => {
+      const rows = await this.#projectHistory(projectId);
+      const pick =
+        direction === 'undo'
+          ? rows.filter((r) => r.undone !== true).at(-1)
+          : rows.find((r) => r.undone === true);
+      if (pick === undefined) return [];
+      const stepRows = rows.filter((r) => r.step === pick.step);
+      const ordered = direction === 'undo' ? [...stepRows].reverse() : stepRows;
+      const at = session.now();
+      const changed = new Map<string, RecordRow>();
+      for (const entry of ordered) {
+        const current = changed.get(entry.recordId) ?? (await this.#stored(entry.recordId));
+        const value = direction === 'undo' ? entry.before : entry.after;
+        changed.set(entry.recordId, {
+          ...current,
+          ...splitValues(withValueAt(recordValues(current), entry.fieldPath, value)),
+          updatedAt: at,
+          updatedBy: session.userName,
+          deviceId: session.deviceId,
+          stamps: { ...current.stamps, [entry.fieldPath]: at },
+        });
+      }
+      const records = [...changed.values()];
+      await db.records.bulkPut(records);
+      await db.history.bulkPut(stepRows.map((r) => ({ ...r, undone: direction === 'undo' })));
+      return records;
+    });
+  }
+
+  /** The stored record `id`, checked and migrated; a missing one is an error. */
+  async #stored(id: string): Promise<RecordRow> {
+    const stored = await this.#context.db.records.get(id);
+    if (stored === undefined) throw new Error(`No record ${id}`);
+    return this.#migrated(this.#check(stored));
+  }
+
+  /** A project's history, oldest first. Small: it is trimmed to {@link HISTORY_STEPS} steps. */
+  async #projectHistory(projectId: string): Promise<HistoryRow[]> {
+    return this.#context.db.history
+      .where('[projectId+seq]')
+      .between([projectId, -Infinity], [projectId, Infinity])
+      .toArray();
+  }
+
+  /** Drops the redo list: a new change after an undo replaces what was undone. */
+  async #clearRedo(projectId: string): Promise<void> {
+    const undone = (await this.#projectHistory(projectId)).filter((r) => r.undone === true);
+    await this.#context.db.history.bulkDelete(undone.flatMap((r) => r.seq ?? []));
+  }
+
+  /** Keeps only the newest {@link HISTORY_STEPS} steps of a project's history. */
+  async #trimHistory(projectId: string): Promise<void> {
+    const rows = await this.#projectHistory(projectId);
+    const steps = [...new Set(rows.map((r) => r.step))];
+    const dropped = new Set(steps.slice(0, Math.max(0, steps.length - HISTORY_STEPS)));
+    if (dropped.size === 0) return;
+    await this.#context.db.history.bulkDelete(
+      rows.filter((r) => dropped.has(r.step)).flatMap((r) => r.seq ?? []),
+    );
   }
 
   /** Every write is stamped with the user name, so none happens before first run sets it. */

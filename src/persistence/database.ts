@@ -73,6 +73,8 @@ export interface HistoryRow {
   readonly before: unknown;
   readonly after: unknown;
   readonly at: string;
+  /** Set while the step is undone (on the redo list). Undone steps are always the newest. */
+  readonly undone?: boolean;
 }
 
 /** One setting, such as a required override (`classId.fieldPath`), the user name or the theme. */

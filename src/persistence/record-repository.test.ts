@@ -1,3 +1,4 @@
+import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import {
   createClassRegistry,
@@ -7,7 +8,7 @@ import {
 } from '../domain/index.ts';
 import { testDatabase, testSession } from './__fixtures__/test-database.ts';
 import type { AtlasDatabase } from './database.ts';
-import { RecordRepository, StoredRecordError } from './record-repository.ts';
+import { HISTORY_STEPS, RecordRepository, StoredRecordError } from './record-repository.ts';
 import type { Session } from './session.ts';
 
 /** A class at version 2, whose version 1 called the name `title`. */
@@ -336,5 +337,118 @@ describe('RecordRepository edits', () => {
     await expect(unnamed.edit(id, 'name', 'x')).rejects.toThrow('user name');
     await db.records.update(id, { deleted: true });
     await expect(editor.edit(id, 'name', 'x')).rejects.toThrow(`Record ${id} is deleted`);
+  });
+});
+
+describe('RecordRepository undo and redo', () => {
+  /** A repository whose clock ticks one minute per call, from 10:00. */
+  function ticking(db: AtlasDatabase) {
+    let minute = 0;
+    const start = Date.parse('2026-12-05T10:00:00.000Z');
+    return repositoryOn(
+      db,
+      testSession({ now: () => new Date(start + 60_000 * minute++).toISOString() }),
+    );
+  }
+
+  async function savedBox(repository: RecordRepository, projectId = 'p1') {
+    const draft = repository.newDraft(projectId, 'switchBox');
+    await repository.save({ ...draft, data: { ...draft.data, name: 'SW-1' } });
+    return draft.id;
+  }
+
+  it('undoes the newest step, stamped now, and redoes it', async () => {
+    const db = testDatabase();
+    const repository = ticking(db);
+    const id = await savedBox(repository);
+    await repository.edit(id, 'name', 'SW-2');
+    const undone = await repository.undo('p1');
+    expect(undone.map((r) => r.data['name'])).toEqual(['SW-1']);
+    const record = await db.records.get(id);
+    expect(record?.data['name']).toBe('SW-1');
+    expect(record?.stamps['name']).toBe('2026-12-05T10:02:00.000Z');
+    expect(record?.updatedAt).toBe('2026-12-05T10:02:00.000Z');
+    expect((await db.history.toArray()).map((h) => h.undone)).toEqual([true]);
+
+    await repository.redo('p1');
+    expect((await db.records.get(id))?.data['name']).toBe('SW-2');
+    expect((await db.history.toArray()).map((h) => h.undone)).toEqual([false]);
+  });
+
+  it('undoes a change and the defaults it filled as one step', async () => {
+    const db = testDatabase();
+    const repository = ticking(db);
+    const id = await savedBox(repository);
+    await repository.edit(id, 'units', 'mm');
+    await repository.undo('p1');
+    const record = await db.records.get(id);
+    expect(record?.data['units']).toBe('in');
+    expect(record?.data).not.toHaveProperty('speed');
+  });
+
+  it('undoes steps newest first, and redoes them oldest first', async () => {
+    const db = testDatabase();
+    const repository = ticking(db);
+    const id = await savedBox(repository);
+    await repository.edit(id, 'name', 'A');
+    await repository.edit(id, 'name', 'B');
+    await repository.undo('p1');
+    await repository.undo('p1');
+    expect((await db.records.get(id))?.data['name']).toBe('SW-1');
+    await repository.redo('p1');
+    expect((await db.records.get(id))?.data['name']).toBe('A');
+  });
+
+  it('has nothing to undo or redo at first, and keeps each project apart', async () => {
+    const db = testDatabase();
+    const repository = ticking(db);
+    expect(await repository.undo('p1')).toEqual([]);
+    expect(await repository.redo('p1')).toEqual([]);
+    const other = await savedBox(repository, 'p2');
+    await repository.edit(other, 'name', 'X');
+    expect(await repository.undo('p1')).toEqual([]);
+    expect(await repository.redo('p2')).toEqual([]);
+  });
+
+  it('clears the redo list on a new change', async () => {
+    const db = testDatabase();
+    const repository = ticking(db);
+    const id = await savedBox(repository);
+    await repository.edit(id, 'name', 'A');
+    await repository.undo('p1');
+    await repository.edit(id, 'config.note', 'new');
+    expect(await repository.redo('p1')).toEqual([]);
+    expect((await db.history.toArray()).map((h) => h.fieldPath)).toEqual(['config.note']);
+  });
+
+  it('keeps history across restarts', async () => {
+    const factory = new IDBFactory();
+    const first = ticking(testDatabase(factory));
+    const id = await savedBox(first);
+    await first.edit(id, 'name', 'A');
+    const reopened = ticking(testDatabase(factory));
+    expect((await reopened.undo('p1')).map((r) => r.data['name'])).toEqual(['SW-1']);
+  });
+
+  it(`keeps only the newest ${String(HISTORY_STEPS)} steps of a project`, async () => {
+    const db = testDatabase();
+    const repository = ticking(db);
+    const id = await savedBox(repository);
+    for (let n = 1; n <= HISTORY_STEPS + 1; n += 1)
+      await repository.edit(id, 'name', `N${String(n)}`);
+    const history = await db.history.toArray();
+    expect(history).toHaveLength(HISTORY_STEPS);
+    expect(history[0]?.after).toBe('N2');
+  });
+
+  it('refuses to undo onto a record that is gone, or without a user name', async () => {
+    const db = testDatabase();
+    const repository = ticking(db);
+    const id = await savedBox(repository);
+    await repository.edit(id, 'name', 'A');
+    const unnamed = repositoryOn(db, testSession({ userName: '' }));
+    await expect(unnamed.undo('p1')).rejects.toThrow('user name');
+    await db.records.delete(id);
+    await expect(repository.undo('p1')).rejects.toThrow(`No record ${id}`);
   });
 });
