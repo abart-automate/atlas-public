@@ -21,7 +21,14 @@ import type { AtlasDatabase, HistoryRow, RecordRow, RollupRow } from './database
 import type { Session } from './session.ts';
 import { SettingsRepository } from './settings-repository.ts';
 import { checkedRecord, migratedRecord, type RecordSchema } from './stored-records.ts';
-import { derivedTables, rebuildProject, rollupOf, writeDerived } from './derived-stores.ts';
+import {
+  checkProject,
+  derivedTables,
+  rebuildProject,
+  rollupOf,
+  writeDerived,
+  type Difference,
+} from './derived-stores.ts';
 import { LinkQueries } from './links.ts';
 
 export { StoredRecordError } from './stored-records.ts';
@@ -222,6 +229,17 @@ export class RecordRepository {
   /** Rebuilds the links, summaries and roll-ups of `projectId` from its records (after import). */
   async rebuildDerived(projectId: string): Promise<void> {
     await rebuildProject(this.#settings.derivedContext(), projectId);
+  }
+
+  /**
+   * The consistency check: every derived row of `projectId` that differs from a rebuild from its
+   * records. Changes nothing unless `repair` is set, which keeps the rebuild.
+   */
+  async checkDerived(
+    projectId: string,
+    options: { readonly repair?: boolean } = {},
+  ): Promise<Difference[]> {
+    return checkProject(this.#settings.derivedContext(), projectId, options);
   }
 
   /**

@@ -11,7 +11,13 @@
  * @packageDocumentation
  */
 import Dexie from 'dexie';
-import { recordKeys, recordValues, sumCompletion, type Completion } from '../domain/index.ts';
+import {
+  recordKeys,
+  recordValues,
+  sameValue,
+  sumCompletion,
+  type Completion,
+} from '../domain/index.ts';
 import type { AtlasDatabase, LinkRow, RecordRow, RollupRow, SummaryRow } from './database.ts';
 import { putLinks } from './links.ts';
 import { readableRecord, type RecordSchema } from './stored-records.ts';
@@ -57,7 +63,8 @@ export async function refreshSummaries(
 ): Promise<void> {
   const { db, schema, shapeOf } = context;
   const { members, links } = await family(db, ids);
-  const memberIds = [...members];
+  // Sorted, so a family is always built in the same order (it matters only for a cycle).
+  const memberIds = [...members].sort();
   const [rows, old] = await Promise.all([
     db.records.bulkGet(memberIds),
     db.summaries.bulkGet(memberIds),
@@ -68,7 +75,7 @@ export async function refreshSummaries(
       .map((r) => [r.id, r]),
   );
   const stored = new Set(rows.flatMap((row) => (row === undefined ? [] : [row.id])));
-  const parentOf = new Map(links.map((link) => [link.toRecordId, link.fromRecordId]));
+  const parentOf = parentsOf(links);
   const shapes = new Map<string, SummaryShape>();
   for (const record of records.values()) {
     if (!shapes.has(record.classId)) shapes.set(record.classId, await shapeOf(record.classId));
@@ -151,6 +158,79 @@ export async function rebuildProject(context: DerivedContext, projectId: string)
       rows.flatMap((row) => readableRecord(schema, row)),
     );
     await refreshSummaries(context, [...ids]);
+  });
+}
+
+/** The derived stores the consistency check compares. */
+export type DerivedStore = 'links' | 'summaries' | 'rollups';
+
+/** A derived row that differs from what its records give. */
+export interface Difference {
+  readonly store: DerivedStore;
+  /** The row's key: link ID, record ID or scope ID. */
+  readonly id: string;
+  /** `missing`: the records give it but it is not stored; `unexpected`: the reverse. */
+  readonly problem: 'missing' | 'unexpected' | 'different';
+}
+
+/** Thrown to roll back the check's rebuild; never escapes {@link checkProject}. */
+class RollBack extends Error {}
+
+/**
+ * The consistency check: rebuilds `projectId`'s derived stores from its records and reports every
+ * row that differs from what was stored. The rebuild is rolled back unless `repair` is set, so a
+ * check changes nothing.
+ */
+export async function checkProject(
+  context: DerivedContext,
+  projectId: string,
+  { repair = false }: { readonly repair?: boolean } = {},
+): Promise<Difference[]> {
+  const { db } = context;
+  let differences: Difference[] = [];
+  try {
+    await db.transaction('rw', derivedTables(db), async () => {
+      const stored = await derivedRowsOf(db, projectId);
+      await rebuildProject(context, projectId);
+      differences = compareRows(stored, await derivedRowsOf(db, projectId));
+      if (!repair) throw new RollBack();
+    });
+  } catch (error) {
+    if (!(error instanceof RollBack)) throw error;
+  }
+  return differences;
+}
+
+type DerivedRows = Record<DerivedStore, ReadonlyMap<string, unknown>>;
+
+/** Every derived row of `projectId`, by store and key. */
+async function derivedRowsOf(db: AtlasDatabase, projectId: string): Promise<DerivedRows> {
+  const [links, summaries, rollups] = await Promise.all([
+    db.links.where('projectId').equals(projectId).toArray(),
+    projectSummaries(db, projectId).toArray(),
+    db.rollups.where('projectId').equals(projectId).toArray(),
+  ]);
+  return {
+    links: new Map(links.map((row) => [row.id, row])),
+    summaries: new Map(summaries.map((row) => [row.id, row])),
+    rollups: new Map(rollups.map((row) => [row.scopeId, row])),
+  };
+}
+
+/** The rows of `stored` that differ from `expected`, store by store, sorted by key. */
+function compareRows(stored: DerivedRows, expected: DerivedRows): Difference[] {
+  const stores: readonly DerivedStore[] = ['links', 'summaries', 'rollups'];
+  return stores.flatMap((store) => {
+    const ids = [...new Set([...stored[store].keys(), ...expected[store].keys()])].sort();
+    return ids.flatMap((id): Difference[] => {
+      const has = stored[store].has(id);
+      const wants = expected[store].has(id);
+      if (has && !wants) return [{ store, id, problem: 'unexpected' }];
+      if (!has && wants) return [{ store, id, problem: 'missing' }];
+      return sameValue(stored[store].get(id), expected[store].get(id))
+        ? []
+        : [{ store, id, problem: 'different' }];
+    });
   });
 }
 
@@ -263,4 +343,17 @@ async function childLinks(
 ): Promise<LinkRow[]> {
   const rows = await db.links.where(side).anyOf(ids).toArray();
   return rows.filter((link) => link.kind === 'children');
+}
+
+/**
+ * Each child's parent, from children links. A child held by two parents (invalid, warned about)
+ * gets the one with the lowest ID, so the result never depends on the order links are read in.
+ */
+function parentsOf(links: readonly LinkRow[]): Map<string, string> {
+  const parents = new Map<string, string>();
+  for (const { toRecordId, fromRecordId } of links) {
+    const current = parents.get(toRecordId);
+    if (current === undefined || fromRecordId < current) parents.set(toRecordId, fromRecordId);
+  }
+  return parents;
 }
