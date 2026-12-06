@@ -14,6 +14,7 @@ export * from './schema/conditions.ts';
 export * from './schema/field-change.ts';
 export * from './schema/requirement-overrides.ts';
 export * from './schema/user-attributes.ts';
+export * from './schema/effective-class.ts';
 export * from './schema/migrations.ts';
 export * from './groups/shared-groups.ts';
 export * from './protocols/protocol-registry.ts';

@@ -10,6 +10,7 @@ import { testDatabase, testSession } from './__fixtures__/test-database.ts';
 import type { AtlasDatabase } from './database.ts';
 import { HISTORY_STEPS, RecordRepository, StoredRecordError } from './record-repository.ts';
 import type { Session } from './session.ts';
+import { SettingsRepository } from './settings-repository.ts';
 
 /** A class at version 2, whose version 1 called the name `title`. */
 const widget = defineClass({
@@ -450,5 +451,35 @@ describe('RecordRepository undo and redo', () => {
     await expect(unnamed.undo('p1')).rejects.toThrow('user name');
     await db.records.delete(id);
     await expect(repository.undo('p1')).rejects.toThrow(`No record ${id}`);
+  });
+});
+
+describe('RecordRepository with user attributes', () => {
+  it('saves, validates and edits custom fields through the effective definition', async () => {
+    const db = testDatabase();
+    const repository = repositoryOn(db);
+    await new SettingsRepository(
+      db,
+      createClassRegistry([widget, gadget, switchBox]),
+    ).saveUserAttribute('widget', { id: 'assetTag', type: 'text', label: 'Asset tag' });
+    const draft = repository.newDraft('p1', 'widget');
+    const bad = await repository.save({ ...draft, userData: { assetTag: 5 } });
+    expect(bad.ok ? [] : bad.errors.map((e) => e.path)).toEqual(['userData.assetTag']);
+    const good = await repository.save({
+      ...draft,
+      data: { name: 'W' },
+      userData: { assetTag: 'A1' },
+    });
+    expect(good.ok && good.record.stamps).toEqual({
+      name: '2026-12-05T10:00:00.000Z',
+      'userData.assetTag': '2026-12-05T10:00:00.000Z',
+    });
+    await repository.edit(draft.id, 'userData.assetTag', 'A2');
+    expect(await db.records.get(draft.id)).toMatchObject({
+      data: { name: 'W' },
+      userData: { assetTag: 'A2' },
+    });
+    await repository.undo('p1');
+    expect((await db.records.get(draft.id))?.userData).toEqual({ assetTag: 'A1' });
   });
 });

@@ -22,6 +22,7 @@ import {
   type RecordIssue,
 } from '../domain/index.ts';
 import type { AtlasDatabase, HistoryRow, RecordRow } from './database.ts';
+import { SettingsRepository } from './settings-repository.ts';
 import type { Session } from './session.ts';
 
 /** How many undo steps each project keeps (DECISIONS › Undo). */
@@ -79,9 +80,11 @@ export type SaveResult =
 /** Reads and writes records of every class. */
 export class RecordRepository {
   readonly #context: RepositoryContext;
+  readonly #settings: SettingsRepository;
 
   constructor(context: RepositoryContext) {
     this.#context = context;
+    this.#settings = new SettingsRepository(context.db, context.classes);
   }
 
   /** The record with this ID (tombstoned ones included), migrated to its class's current version. */
@@ -107,7 +110,7 @@ export class RecordRepository {
    * Nothing is stored until {@link save}.
    */
   newDraft(projectId: string, classId: string): Draft {
-    const definition = this.#definition(classId);
+    const definition = this.#settings.classDefinition(classId);
     return {
       id: this.#context.session.newId(),
       projectId,
@@ -124,7 +127,7 @@ export class RecordRepository {
    * with the derived stores. Saving a draft twice is refused by the database (the ID exists).
    */
   async save(draft: Draft): Promise<SaveResult> {
-    const definition = this.#definition(draft.classId);
+    const { definition } = await this.#settings.effectiveDefinition(draft.classId);
     const { errors, warnings } = validateRecord(definition, {
       id: draft.id,
       data: recordValues(draft),
@@ -166,10 +169,11 @@ export class RecordRepository {
   async edit(recordId: string, path: string, value: unknown): Promise<SaveResult> {
     const { db, session } = this.#context;
     this.#requireUserName();
-    return db.transaction('rw', db.records, db.history, async (): Promise<SaveResult> => {
+    const tables = [db.records, db.history, db.settings, db.userAttributes];
+    return db.transaction('rw', tables, async (): Promise<SaveResult> => {
       const row = await this.#stored(recordId);
       if (row.deleted) throw new Error(`Record ${recordId} is deleted`);
-      const definition = this.#definition(row.classId);
+      const { definition } = await this.#settings.effectiveDefinition(row.classId);
       const field = findField(definition.fields, path);
       if (field === undefined || field.type === 'group') {
         throw new Error(`"${path}" is not a field of ${row.classId}`);
@@ -295,13 +299,6 @@ export class RecordRepository {
     if (this.#context.session.userName === '') {
       throw new Error('Cannot save before the user name is set');
     }
-  }
-
-  /** The class definition for `classId`; an unknown class is a programming error. */
-  #definition(classId: string): ClassDefinition {
-    const definition = this.#context.classes.get(classId);
-    if (definition === undefined) throw new Error(`Unknown class "${classId}"`);
-    return definition;
   }
 
   /**
