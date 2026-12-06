@@ -160,3 +160,40 @@ describe('portCandidates', () => {
     expect(await new LinkQueries(db, schema).portCandidates('p1', 30)).toEqual([]);
   });
 });
+
+describe('referenceOptions', () => {
+  it('lists targets by name, filtered by the field it depends on', async () => {
+    const db = testDatabase();
+    const repository = repositoryOn(db);
+    const save = async (classId: string, data: Record<string, unknown>) => {
+      const draft = repository.newDraft('p1', classId);
+      const result = await repository.save({ ...draft, data });
+      if (!result.ok) throw new Error('not saved');
+      return draft.id;
+    };
+    const a1 = await save('area', { name: 'Line 1' });
+    const a2 = await save('area', { name: 'Line 2' });
+    const pB = await save('panel', { name: 'B', area: [a1] });
+    const pA = await save('panel', { name: 'A', area: [a1] });
+    const pC = await save('panel', { name: 'C', area: [a2] });
+    const names = async (path: string, values: Record<string, unknown>, recordId?: string) =>
+      (await repository.links.referenceOptions('p1', 'device', path, values, recordId)).map(
+        (s) => s.id,
+      );
+
+    expect(await names('panel', { area: [a1] })).toEqual([pA, pB]);
+    expect(await names('panel', { area: [a2] })).toEqual([pC]);
+    expect(await names('panel', {})).toEqual([pA, pB, pC]);
+    expect(await names('panel', { area: [] })).toEqual([pA, pB, pC]);
+    expect(await names('area', { panel: [pC] })).toEqual([a1, a2]);
+    expect(
+      (await repository.links.referenceOptions('p1', 'area', 'parentArea', {}, a1)).map(
+        (s) => s.id,
+      ),
+    ).toEqual([a2]);
+    await expect(repository.links.referenceOptions('p1', 'device', 'name', {})).rejects.toThrow(
+      '"name" is not a reference of device',
+    );
+    await expect(repository.links.referenceOptions('p1', 'robot', 'area', {})).rejects.toThrow();
+  });
+});

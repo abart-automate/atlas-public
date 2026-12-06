@@ -8,6 +8,7 @@
  */
 import {
   applicableFields,
+  findField,
   linkKey,
   networkVlanId,
   recordKeys,
@@ -16,7 +17,7 @@ import {
   walkFields,
   type ClassDefinition,
 } from '../domain/index.ts';
-import type { AtlasDatabase, LinkRow, RecordRow } from './database.ts';
+import type { AtlasDatabase, LinkRow, RecordRow, SummaryRow } from './database.ts';
 import { readableRecord, type RecordSchema } from './stored-records.ts';
 
 /** The stored link rows of `record`, a record of class `definition`. */
@@ -83,6 +84,45 @@ export class LinkQueries {
   }
 
   /**
+   * The options of the reference field at `path` of a `classId` record holding `values`: live
+   * records of the field's target class in `projectId`, by name, the record itself left out.
+   * With `dependsOn` (Panel by Area), only targets whose field at that same path links to a
+   * record chosen there; nothing chosen there filters nothing. Read from the schema, so no class
+   * is named. User attributes are never linkable, so the class's own fields are read.
+   */
+  async referenceOptions(
+    projectId: string,
+    classId: string,
+    path: string,
+    values: Readonly<Record<string, unknown>>,
+    recordId?: string,
+  ): Promise<SummaryRow[]> {
+    const definition = this.#schema.classes.get(classId);
+    const field = definition === undefined ? undefined : findField(definition.fields, path);
+    if (field?.type !== 'reference') throw new Error(`"${path}" is not a reference of ${classId}`);
+    const db = this.#db;
+    return db.transaction('r', db.summaries, db.links, async () => {
+      const targets = await db.summaries
+        .where('[projectId+classId]')
+        .equals([projectId, field.target])
+        .toArray();
+      const chosen = field.dependsOn === undefined ? [] : valueAtPath(values, field.dependsOn);
+      const filter = Array.isArray(chosen) && chosen.length > 0 ? chosen : undefined;
+      const allowed =
+        filter === undefined
+          ? undefined
+          : new Set(
+              (await db.links.where('toRecordId').anyOf(filter.filter(isString)).toArray())
+                .filter((link) => link.fromPath === field.dependsOn)
+                .map((link) => link.fromRecordId),
+            );
+      return targets
+        .filter((t) => t.id !== recordId && (allowed === undefined || allowed.has(t.id)))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    });
+  }
+
+  /**
    * The ports of `projectId` a switch port on `vlanId` may link to: ports on a Network whose VLAN
    * is `vlanId` (so they have network config), not already linked from a switch port. Read from
    * every port field of every class, so no class is named. A record that cannot be read is left
@@ -141,4 +181,8 @@ function portsOf(record: RecordRow, definition: ClassDefinition | undefined): Po
 
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
 }
