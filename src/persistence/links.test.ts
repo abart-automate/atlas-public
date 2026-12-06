@@ -114,7 +114,7 @@ describe('links kept by the record repository', () => {
 });
 
 describe('portCandidates', () => {
-  it("offers unlinked ports on the switch port's VLAN, from every class with ports", async () => {
+  it("offers unlinked ports on the switch port's VLAN, and other switches' ports as uplinks", async () => {
     const db = testDatabase();
     await db.records.bulkAdd([
       ethernet('n10', 10),
@@ -124,7 +124,19 @@ describe('portCandidates', () => {
       stored('s1', 'networkSwitch', {
         name: 'SW1',
         managementPort: [port('m1', 'n10')],
-        switchPorts: [{ id: 'r1', number: '1', link: { recordId: 'd2', portId: 'e3' } }],
+        switchPorts: [
+          { id: 'r1', number: '1', link: { recordId: 'd2', portId: 'e3' } },
+          { id: 'r2', number: '2', link: { recordId: 's2', portId: 'u3' } },
+        ],
+      }),
+      stored('s2', 'networkSwitch', {
+        name: 'SW2',
+        switchPorts: [
+          { id: 'u1', number: '1', vlanId: 99 },
+          { id: 'u2', number: '2', link: { recordId: 'd1', portId: 'e2' } },
+          { id: 'u3', number: '3' },
+          { number: '4' },
+        ],
       }),
       stored('d3', 'device', { ports: [port('e5', 'n10')] }, { deleted: true }),
       stored('d4', 'device', { ports: [port('e6', 'n10')] }, { schemaVersion: 9 }),
@@ -136,28 +148,47 @@ describe('portCandidates', () => {
       schema,
       all.filter((r) => r.schemaVersion === 1),
     );
-    const candidates = await new LinkQueries(db, schema).portCandidates('p1', 10);
-    expect(candidates).toEqual([
-      {
-        recordId: 'd1',
-        classId: 'device',
-        recordName: 'Drive',
-        fieldPath: 'ports',
-        portId: 'e1',
-        portNumber: 'e1',
-        networkId: 'n10',
-      },
-      {
-        recordId: 's1',
-        classId: 'networkSwitch',
-        recordName: 'SW1',
-        fieldPath: 'managementPort',
-        portId: 'm1',
-        portNumber: 'm1',
-        networkId: 'n10',
-      },
+    const queries = new LinkQueries(db, schema);
+    const drive = {
+      recordId: 'd1',
+      classId: 'device',
+      recordName: 'Drive',
+      fieldPath: 'ports',
+      portId: 'e1',
+      portNumber: 'e1',
+      uplink: false,
+      networkId: 'n10',
+    };
+    const management = {
+      recordId: 's1',
+      classId: 'networkSwitch',
+      recordName: 'SW1',
+      fieldPath: 'managementPort',
+      portId: 'm1',
+      portNumber: 'm1',
+      uplink: false,
+      networkId: 'n10',
+    };
+    const uplink = {
+      recordId: 's2',
+      classId: 'networkSwitch',
+      recordName: 'SW2',
+      fieldPath: 'switchPorts',
+      portId: 'u1',
+      portNumber: '1',
+      uplink: true,
+      vlanId: 99,
+    };
+    expect(await queries.portCandidates('p1', { switchId: 'sX', vlanId: 10 })).toEqual([
+      drive,
+      management,
+      uplink,
     ]);
-    expect(await new LinkQueries(db, schema).portCandidates('p1', 30)).toEqual([]);
+    expect(await queries.portCandidates('p1', { switchId: 's1', vlanId: 10 })).toEqual([
+      drive,
+      uplink,
+    ]);
+    expect(await queries.portCandidates('p1', { switchId: 's2', vlanId: 30 })).toEqual([]);
   });
 });
 

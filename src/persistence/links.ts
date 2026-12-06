@@ -56,11 +56,22 @@ export interface PortCandidate {
   readonly classId: string;
   /** Name of the record holding the port. */
   readonly recordName: string;
-  /** Path of the ports field, such as `ports` or `managementPort`. */
+  /** Path of the port field, such as `ports`, `managementPort` or `switchPorts`. */
   readonly fieldPath: string;
   readonly portId: string;
   readonly portNumber: string;
-  readonly networkId: string;
+  /** Another switch's switch port: offered whatever its VLAN, since a trunk carries many. */
+  readonly uplink: boolean;
+  /** The Network a port is on; a switch port has none. */
+  readonly networkId?: string;
+  /** The VLAN a switch port is on, when set. */
+  readonly vlanId?: number;
+}
+
+/** The switch port a picker is choosing for: its switch and its VLAN. */
+export interface PickingSwitchPort {
+  readonly switchId: string;
+  readonly vlanId: number;
 }
 
 /** Questions answered from the link index. */
@@ -123,12 +134,16 @@ export class LinkQueries {
   }
 
   /**
-   * The ports of `projectId` a switch port on `vlanId` may link to: ports on a Network whose VLAN
-   * is `vlanId` (so they have network config), not already linked from a switch port. Read from
-   * every port field of every class, so no class is named. A record that cannot be read is left
-   * out.
+   * The ports of `projectId` a switch port may link to: ports on a Network whose VLAN is the
+   * switch port's (so they have network config), and other switches' switch ports whatever their
+   * VLAN (uplinks, DECISIONS › Uplinks). Ports already linked from a switch port, switch ports
+   * that hold a link themselves, and the picking switch's own ports are left out. Read from every
+   * port field of every class, so no class is named. A record that cannot be read is left out.
    */
-  async portCandidates(projectId: string, vlanId: number): Promise<PortCandidate[]> {
+  async portCandidates(
+    projectId: string,
+    { switchId, vlanId }: PickingSwitchPort,
+  ): Promise<PortCandidate[]> {
     const db = this.#db;
     return db.transaction('r', db.records, db.links, async () => {
       const records = (await db.records.where('projectId').equals(projectId).toArray())
@@ -142,38 +157,48 @@ export class LinkQueries {
           .filter((link) => link.kind === 'switchPort')
           .map((link) => `${link.toRecordId}|${link.toPortId ?? ''}`),
       );
-      return records.flatMap((record) =>
-        portsOf(record, this.#schema.classes.get(record.classId)).filter(
-          (port) => networks.has(port.networkId) && !linked.has(`${record.id}|${port.portId}`),
-        ),
-      );
+      return records
+        .filter((record) => record.id !== switchId)
+        .flatMap((record) =>
+          portsOf(record, this.#schema.classes.get(record.classId)).filter(
+            (port) =>
+              (port.uplink || (port.networkId !== undefined && networks.has(port.networkId))) &&
+              !linked.has(`${record.id}|${port.portId}`),
+          ),
+        );
     });
   }
 }
 
-/** Every well-formed port row in the port fields of `record` that apply to it. */
+/**
+ * Every well-formed, unlinked port row in the port fields of `record` that apply to it: rows of
+ * `ports` fields, and rows of `switchPorts` fields (as uplinks) that hold no link of their own.
+ */
 function portsOf(record: RecordRow, definition: ClassDefinition | undefined): PortCandidate[] {
   if (definition === undefined) return [];
   const { name } = recordKeys(record.data);
   const ports: PortCandidate[] = [];
   walkFields(applicableFields(definition.fields, record.data), (path, field) => {
-    if (field.type !== 'ports') return;
+    if (field.type !== 'ports' && field.type !== 'switchPorts') return;
     const rows = valueAtPath(record.data, path);
     if (!Array.isArray(rows)) return;
     const items: unknown[] = rows;
     for (const row of items) {
-      if (!isObject(row)) continue;
-      const { id, number, networkId } = row;
-      if (typeof id !== 'string' || typeof networkId !== 'string') continue;
-      ports.push({
+      if (!isObject(row) || typeof row['id'] !== 'string') continue;
+      const { id, number, networkId, vlanId, link } = row;
+      const common = {
         recordId: record.id,
         classId: record.classId,
         recordName: name,
         fieldPath: path,
         portId: id,
         portNumber: typeof number === 'string' ? number : '',
-        networkId,
-      });
+      };
+      if (field.type === 'ports' && typeof networkId === 'string') {
+        ports.push({ ...common, uplink: false, networkId });
+      } else if (field.type === 'switchPorts' && link === undefined) {
+        ports.push({ ...common, uplink: true, ...(typeof vlanId === 'number' ? { vlanId } : {}) });
+      }
     }
   });
   return ports;
