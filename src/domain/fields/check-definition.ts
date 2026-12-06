@@ -47,11 +47,22 @@ export function definitionProblems(field: FieldDefinition, parent = '', depth = 
   }
 
   switch (field.type) {
-    case 'number':
-      if (field.default !== undefined && !Number.isFinite(field.default)) {
-        report('a number default must be finite');
+    case 'number': {
+      const { min, max, integer } = field;
+      if (min !== undefined && max !== undefined && min > max) report('min is above max');
+      if (field.default !== undefined) {
+        const value = field.default;
+        if (
+          !Number.isFinite(value) ||
+          (integer === true && !Number.isInteger(value)) ||
+          (min !== undefined && value < min) ||
+          (max !== undefined && value > max)
+        ) {
+          report("the number default is outside the field's limits");
+        }
       }
       break;
+    }
     case 'enum':
       if (field.options.length === 0) report('an enum needs at least one option');
       if (field.default !== undefined && !field.options.some((o) => o.value === field.default)) {

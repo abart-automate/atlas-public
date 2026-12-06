@@ -138,6 +138,18 @@ describe('renderCatalogue', () => {
         { id: 'eth', type: 'ports', label: 'Eth', maxCount: 1, required: false, hidden: false },
         { id: 'uplinks', type: 'switchPorts', label: 'Uplinks', required: false, hidden: false },
         {
+          id: 'vlan',
+          type: 'number',
+          label: 'VLAN',
+          min: 1,
+          max: 4094,
+          integer: true,
+          default: 1,
+          required: false,
+          hidden: false,
+        },
+        { id: 'floor', type: 'number', label: 'Floor', min: 0, required: false, hidden: false },
+        {
           id: 'all',
           type: 'reference',
           label: 'All',
@@ -178,6 +190,8 @@ describe('renderCatalogue', () => {
       'rows: number, VLAN ID (1–4094), link to one port',
     );
     expect(rowsFor(text, 'all')[0]).toContain('links to `odd`; several allowed');
-    expect(rowsFor(text, 'rows')[0]).toContain('columns: span (number, mA), count (number)');
+    expect(rowsFor(text, 'rows')[0]).toContain('columns: span (number, unit mA); count (number)');
+    expect(rowsFor(text, 'vlan')[0]).toContain('whole number; range 1–4094; default 1');
+    expect(rowsFor(text, 'floor')[0]).toContain('range 0–∞');
   });
 });

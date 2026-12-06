@@ -51,6 +51,7 @@ describe('v1 protocols', () => {
     const vlan = PROTOCOLS.get('ethernet')?.networkFields[0];
     expect(vlan && emptyValueOf(vlan)).toEqual({ value: 1 });
     expect(vlan && valueSchemaOf(vlan).safeParse({ value: 20 }).success).toBe(true);
+    expect(vlan && valueSchemaOf(vlan).safeParse({ value: 4095 }).success).toBe(false);
   });
 
   it('give unknown IDs no protocol', () => {

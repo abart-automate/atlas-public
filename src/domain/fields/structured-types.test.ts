@@ -311,7 +311,22 @@ describe('definitionProblems', () => {
     [
       'number with an infinite default',
       { ...base, id: 'n', type: 'number', default: Number.POSITIVE_INFINITY },
-      'n: a number default must be finite',
+      "n: the number default is outside the field's limits",
+    ],
+    [
+      'number with a default below its minimum',
+      { ...base, id: 'n', type: 'number', min: 1, default: 0 },
+      "n: the number default is outside the field's limits",
+    ],
+    [
+      'number with a fractional default on a whole-number field',
+      { ...base, id: 'n', type: 'number', integer: true, max: 9, default: 1.5 },
+      "n: the number default is outside the field's limits",
+    ],
+    [
+      'number whose minimum is above its maximum',
+      { ...base, id: 'n', type: 'number', min: 5, max: 1 },
+      'n: min is above max',
     ],
     ['repeated group field', group('g', text('x'), text('x')), 'g: duplicate field "x"'],
   ])('reports a %s', (_name, definition, problem) => {

@@ -6,11 +6,12 @@
  * @packageDocumentation
  */
 import { z } from 'zod';
-import type {
-  FieldDefinition,
-  FieldDefinitionOf,
-  FieldType,
-  SimpleFieldDefinition,
+import {
+  VLAN_ID_LIMITS,
+  type FieldDefinition,
+  type FieldDefinitionOf,
+  type FieldType,
+  type SimpleFieldDefinition,
 } from './field-definition.ts';
 import type { FieldValue, SimpleValue } from './field-values.ts';
 
@@ -124,12 +125,19 @@ function plainText<T extends 'text' | 'longText'>(): FieldTypeHandler<T> {
 
 const number: FieldTypeHandler<'number'> = {
   // A field with a fixed unit accepts that unit or none; Zod already rejects NaN and infinities.
-  valueSchema: ({ unit }) =>
-    unit === undefined
-      ? numberValue
-      : numberValue.refine((value) => value.unit === undefined || value.unit === unit, {
-          error: `Unit must be ${unit}`,
-        }),
+  valueSchema: ({ unit, min, max, integer }) =>
+    numberValue
+      .refine((value) => unit === undefined || value.unit === undefined || value.unit === unit, {
+        error: `Unit must be ${unit ?? ''}`,
+      })
+      .refine((value) => integer !== true || Number.isInteger(value.value), {
+        error: 'Must be a whole number',
+      })
+      .refine(
+        (value) =>
+          (min === undefined || value.value >= min) && (max === undefined || value.value <= max),
+        { error: `Must be from ${String(min ?? '-∞')} to ${String(max ?? '∞')}` },
+      ),
   isComplete: () => true,
   emptyValue: (field) => (field.default === undefined ? undefined : { value: field.default }),
   exportCells: (path, field, value) => ({
@@ -274,7 +282,7 @@ const switchPorts: FieldTypeHandler<'switchPorts'> = {
       z.strictObject({
         id,
         number: z.string(),
-        vlanId: z.int().min(1).max(4094).exactOptional(),
+        vlanId: z.int().min(VLAN_ID_LIMITS.min).max(VLAN_ID_LIMITS.max).exactOptional(),
         link: z.strictObject({ recordId: id, portId: id }).exactOptional(),
       }),
     ).refine((rows) => {

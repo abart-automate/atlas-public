@@ -85,7 +85,16 @@ export interface NumberField extends FieldBase<'number'> {
   readonly unit?: string;
   /** Number a new record starts with, such as VLAN 1 on an Ethernet network. Users can change it. */
   readonly default?: number;
+  /** Lowest value accepted, inclusive. */
+  readonly min?: number;
+  /** Highest value accepted, inclusive. */
+  readonly max?: number;
+  /** Whether only whole numbers are accepted. */
+  readonly integer?: boolean;
 }
+
+/** The limits of a VLAN ID (IEEE 802.1Q), shared by every field that holds one. */
+export const VLAN_ID_LIMITS = { min: 1, max: 4094, integer: true } as const;
 
 /** One option of an enum field. The `value` is permanent; the label may change. */
 export interface EnumOption {

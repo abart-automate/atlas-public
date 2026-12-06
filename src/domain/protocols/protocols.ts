@@ -4,7 +4,12 @@
  *
  * @packageDocumentation
  */
-import type { EnumField, NumberField, TextField } from '../fields/field-definition.ts';
+import {
+  VLAN_ID_LIMITS,
+  type EnumField,
+  type NumberField,
+  type TextField,
+} from '../fields/field-definition.ts';
 import { createProtocolRegistry, type Protocol } from './protocol-registry.ts';
 
 function text(id: string, label: string, required: boolean, proposed?: string): TextField {
@@ -50,7 +55,7 @@ export const V1_PROTOCOLS: readonly Protocol[] = [
     label: 'Ethernet',
     covers: 'EtherNet/IP, Modbus TCP',
     networkFields: [
-      { ...number('vlanId', 'VLAN ID', false), default: 1 },
+      { ...number('vlanId', 'VLAN ID', false), ...VLAN_ID_LIMITS, default: 1 },
       text('subnetMask', 'Subnet mask', true, IP_NOTE),
       text('gateway', 'Gateway', false, IP_NOTE),
     ],
@@ -68,7 +73,8 @@ export const V1_PROTOCOLS: readonly Protocol[] = [
     id: 'remoteIo',
     label: 'Remote I/O',
     networkFields: [baud(['57.6k', '115.2k', '230.4k'])],
-    portFields: [number('rack', 'Rack', true), number('group', 'Group', false)],
+    // Rack is text, as Remote I/O rack addresses are octal (G1).
+    portFields: [text('rack', 'Rack', true), number('group', 'Group', false)],
   },
   {
     id: 'serial',

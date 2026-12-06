@@ -98,7 +98,6 @@ describe('shared groups', () => {
       'circuitProtection',
       'phase',
       'switchLinks',
-      'vlanList',
     ]);
   });
 });

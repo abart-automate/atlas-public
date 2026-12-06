@@ -26,8 +26,8 @@ describe('recordValidationContext', () => {
     const data = {
       ports: [
         port('eth', { ipAddress: '10.0.0.5' }),
-        port('rio', { rack: { value: 2 } }),
-        port('eth', { rack: { value: 2 } }),
+        port('rio', { rack: '02' }),
+        port('eth', { rack: '02' }),
         port('fresh', { anything: 'goes' }),
         port('a1', { anything: 'goes' }),
         port('gone', { anything: 'goes' }),

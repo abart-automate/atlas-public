@@ -1,11 +1,12 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import type {
-  BooleanField,
-  EnumField,
-  LongTextField,
-  NumberField,
-  TextField,
+import {
+  VLAN_ID_LIMITS,
+  type BooleanField,
+  type EnumField,
+  type LongTextField,
+  type NumberField,
+  type TextField,
 } from './field-definition.ts';
 import {
   emptyValueOf,
@@ -80,6 +81,14 @@ describe('number', () => {
       vlanId: 1,
       'vlanId.unit': null,
     });
+  });
+
+  it('keeps to its limits: minimum, maximum and whole numbers, each optional', () => {
+    const vlan: NumberField = { ...height, ...VLAN_ID_LIMITS };
+    expect([1, 20, 4094].map((n) => valid(vlan, { value: n }))).toEqual([true, true, true]);
+    expect([0, 4095, 1.5].map((n) => valid(vlan, { value: n }))).toEqual([false, false, false]);
+    expect(valid({ ...height, min: 0 }, { value: 1e9 })).toBe(true);
+    expect(valid({ ...height, max: 10 }, { value: -5.5 })).toBe(true);
   });
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])('rejects %s', (n) => {

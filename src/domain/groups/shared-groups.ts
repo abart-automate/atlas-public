@@ -7,16 +7,17 @@
  *
  * @packageDocumentation
  */
-import type {
-  EnumOption,
-  FieldDefinition,
-  MediaKind,
-  MediaSlotField,
-  NumberField,
-  ReferenceField,
-  SimpleFieldDefinition,
-  TableField,
-  TextField,
+import {
+  VLAN_ID_LIMITS,
+  type EnumOption,
+  type FieldDefinition,
+  type MediaKind,
+  type MediaSlotField,
+  type NumberField,
+  type ReferenceField,
+  type SimpleFieldDefinition,
+  type TableField,
+  type TextField,
 } from '../fields/field-definition.ts';
 import type { SharedGroup } from '../schema/define-class.ts';
 
@@ -226,13 +227,10 @@ export const vlanList: SharedGroup = {
   label: 'VLANs',
   version: 1,
   fields: [
-    {
-      ...table('vlanList', 'VLANs', [
-        { id: 'vlanId', type: 'number', label: 'VLAN ID', ...optional },
-        text('description', 'Description'),
-      ]),
-      proposed: 'VLAN ID is a plain number; the 1–4094 range is not checked',
-    },
+    table('vlanList', 'VLANs', [
+      { id: 'vlanId', type: 'number', label: 'VLAN ID', ...VLAN_ID_LIMITS, ...optional },
+      text('description', 'Description'),
+    ]),
   ],
 };
 

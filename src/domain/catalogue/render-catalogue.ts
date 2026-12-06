@@ -5,7 +5,7 @@
  *
  * @packageDocumentation
  */
-import type { FieldDefinition } from '../fields/field-definition.ts';
+import { VLAN_ID_LIMITS, type FieldDefinition } from '../fields/field-definition.ts';
 import type { Protocol } from '../protocols/protocol-registry.ts';
 import type { ClassDefinition } from '../schema/define-class.ts';
 import { walkFields } from '../schema/field-tree.ts';
@@ -31,6 +31,10 @@ function details(field: FieldDefinition): string[] {
     case 'number':
       return [
         ...(field.unit === undefined ? [] : [`unit ${field.unit}`]),
+        ...(field.integer === true ? ['whole number'] : []),
+        ...(field.min === undefined && field.max === undefined
+          ? []
+          : [`range ${String(field.min ?? '-∞')}–${String(field.max ?? '∞')}`]),
         ...(field.default === undefined ? [] : [`default ${String(field.default)}`]),
       ];
     case 'enum':
@@ -46,7 +50,7 @@ function details(field: FieldDefinition): string[] {
       ];
     case 'table':
       return [
-        `columns: ${field.columns.map((column) => `${column.id} (${column.type}${column.type === 'number' && column.unit !== undefined ? `, ${column.unit}` : ''})`).join(', ')}`,
+        `columns: ${field.columns.map((column) => `${column.id} (${[column.type, ...details(column)].join(', ')})`).join('; ')}`,
       ];
     case 'mediaSlot':
       return [`accepts ${field.accepts.join(', ')}`];
@@ -56,7 +60,9 @@ function details(field: FieldDefinition): string[] {
         ...(field.maxCount === undefined ? [] : [`at most ${String(field.maxCount)}`]),
       ];
     case 'switchPorts':
-      return ['rows: number, VLAN ID (1–4094), link to one port of another record'];
+      return [
+        `rows: number, VLAN ID (${String(VLAN_ID_LIMITS.min)}–${String(VLAN_ID_LIMITS.max)}), link to one port of another record`,
+      ];
     case 'children':
       return [`children of class ${code(field.childClass)}`];
     case 'text':

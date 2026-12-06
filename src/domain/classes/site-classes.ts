@@ -93,7 +93,7 @@ export const panelClass: ClassDefinition = defineClass({
         id: 'nemaRating',
         type: 'enum',
         label: 'NEMA rating',
-        options: ['1', '3R', '4', '4X', '12', '13'].map((type) => ({
+        options: ['1', '3', '3R', '3S', '4', '4X', '6', '6P', '12', '12K', '13'].map((type) => ({
           value: `type${type}`,
           label: `Type ${type}`,
         })),
