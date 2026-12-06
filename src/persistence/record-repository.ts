@@ -5,10 +5,17 @@
  * @packageDocumentation
  */
 import {
+  defaultValues,
   migrateData,
   recordEnvelopeSchema,
+  recordValues,
+  validateRecord,
+  valueAtPath,
+  walkFields,
+  type ClassDefinition,
   type ClassRegistry,
   type MigrationRegistry,
+  type RecordIssue,
 } from '../domain/index.ts';
 import type { AtlasDatabase, RecordRow } from './database.ts';
 import type { Session } from './session.ts';
@@ -41,6 +48,27 @@ export interface ListOptions {
   readonly includeDeleted?: boolean;
 }
 
+/**
+ * A new record, held only in memory until it is saved. Discarding a draft needs nothing: it was
+ * never stored.
+ */
+export interface Draft {
+  readonly id: string;
+  readonly projectId: string;
+  readonly classId: string;
+  readonly data: Readonly<Record<string, unknown>>;
+  readonly userData: Readonly<Record<string, unknown>>;
+}
+
+/** The result of a save: errors block it; warnings never do. */
+export type SaveResult =
+  | { readonly ok: true; readonly record: RecordRow; readonly warnings: readonly RecordIssue[] }
+  | {
+      readonly ok: false;
+      readonly errors: readonly RecordIssue[];
+      readonly warnings: readonly RecordIssue[];
+    };
+
 /** Reads and writes records of every class. */
 export class RecordRepository {
   readonly #context: RepositoryContext;
@@ -65,6 +93,67 @@ export class RecordRepository {
       .toArray();
     const current = await this.#upToDate(rows);
     return options.includeDeleted === true ? current : current.filter((row) => !row.deleted);
+  }
+
+  /**
+   * A new draft of `classId` in `projectId`, starting from the class's defaults, with a new ID.
+   * Nothing is stored until {@link save}.
+   */
+  newDraft(projectId: string, classId: string): Draft {
+    const definition = this.#definition(classId);
+    return {
+      id: this.#context.session.newId(),
+      projectId,
+      classId,
+      data: defaultValues(definition.fields),
+      userData: {},
+    };
+  }
+
+  /**
+   * Saves a draft as a new record. The validator's errors block the save and come back; its
+   * warnings come back either way. The record is written with its creation and update stamps, the
+   * device ID, the class version and a stamp for every field holding a value, in one transaction
+   * with the derived stores. Saving a draft twice is refused by the database (the ID exists).
+   */
+  async save(draft: Draft): Promise<SaveResult> {
+    const definition = this.#definition(draft.classId);
+    const { errors, warnings } = validateRecord(definition, {
+      id: draft.id,
+      data: recordValues(draft),
+    });
+    if (errors.length > 0) return { ok: false, errors, warnings };
+
+    const { session, db } = this.#context;
+    if (session.userName === '') throw new Error('Cannot save before the user name is set');
+    const at = session.now();
+    const record: RecordRow = {
+      id: draft.id,
+      projectId: draft.projectId,
+      classId: draft.classId,
+      schemaVersion: definition.version,
+      data: draft.data,
+      userData: draft.userData,
+      createdAt: at,
+      createdBy: session.userName,
+      updatedAt: at,
+      updatedBy: session.userName,
+      deviceId: session.deviceId,
+      stamps: Object.fromEntries(filledPaths(definition, recordValues(draft)).map((p) => [p, at])),
+      deleted: false,
+    };
+    // Derived stores (summaries, links, roll-ups) join this transaction as they arrive (C1–C3).
+    await db.transaction('rw', db.records, async () => {
+      await db.records.add(record);
+    });
+    return { ok: true, record, warnings };
+  }
+
+  /** The class definition for `classId`; an unknown class is a programming error. */
+  #definition(classId: string): ClassDefinition {
+    const definition = this.#context.classes.get(classId);
+    if (definition === undefined) throw new Error(`Unknown class "${classId}"`);
+    return definition;
   }
 
   /**
@@ -112,4 +201,16 @@ export class RecordRepository {
     if (!result.ok) throw new StoredRecordError(row.id, result.reason);
     return { ...row, data: { ...result.data }, schemaVersion: definition.version };
   }
+}
+
+/** The path of every field (not group) of `definition` that holds a value in `values`. */
+function filledPaths(
+  definition: ClassDefinition,
+  values: Readonly<Record<string, unknown>>,
+): string[] {
+  const paths: string[] = [];
+  walkFields(definition.fields, (path, field) => {
+    if (field.type !== 'group' && valueAtPath(values, path) !== undefined) paths.push(path);
+  });
+  return paths;
 }

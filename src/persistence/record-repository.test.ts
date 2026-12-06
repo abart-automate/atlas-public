@@ -8,6 +8,7 @@ import {
 import { testDatabase, testSession } from './__fixtures__/test-database.ts';
 import type { AtlasDatabase } from './database.ts';
 import { RecordRepository, StoredRecordError } from './record-repository.ts';
+import type { Session } from './session.ts';
 
 /** A class at version 2, whose version 1 called the name `title`. */
 const widget = defineClass({
@@ -45,11 +46,53 @@ function row(overrides: Partial<RecordEnvelope> = {}): RecordEnvelope {
   };
 }
 
-function repositoryOn(db: AtlasDatabase): RecordRepository {
+/** A class with defaults: a units pick-list, a group holding a VLAN, and a conditional field. */
+const switchBox = defineClass({
+  id: 'switchBox',
+  label: 'Switch box',
+  version: 1,
+  parts: [
+    { id: 'name', type: 'text', label: 'Name', required: true, hidden: false },
+    {
+      id: 'units',
+      type: 'enum',
+      label: 'Units',
+      options: [
+        { value: 'in', label: 'Inches' },
+        { value: 'mm', label: 'Millimetres' },
+      ],
+      default: 'in',
+      required: false,
+      hidden: false,
+    },
+    {
+      id: 'config',
+      type: 'group',
+      label: 'Config',
+      required: false,
+      hidden: false,
+      fields: [
+        { id: 'vlan', type: 'number', label: 'VLAN', default: 1, required: false, hidden: false },
+        { id: 'note', type: 'text', label: 'Note', required: false, hidden: false },
+      ],
+    },
+    {
+      id: 'speed',
+      type: 'number',
+      label: 'Speed',
+      default: 100,
+      required: false,
+      hidden: false,
+      when: { path: 'units', values: ['mm'] },
+    },
+  ],
+});
+
+function repositoryOn(db: AtlasDatabase, session: Session = testSession()): RecordRepository {
   return new RecordRepository({
     db,
-    session: testSession(),
-    classes: createClassRegistry([widget, gadget]),
+    session,
+    classes: createClassRegistry([widget, gadget, switchBox]),
     migrations,
   });
 }
@@ -117,5 +160,78 @@ describe('RecordRepository reads', () => {
     const repository = repositoryOn(db);
     await expect(repository.get('x')).rejects.toThrow('unknown class "robot"');
     await expect(repository.get('y')).rejects.toThrow('Record y cannot be read: damaged envelope');
+  });
+});
+
+describe('RecordRepository drafts and saves', () => {
+  it("starts a draft in memory from the class's defaults, with a new ID", async () => {
+    const db = testDatabase();
+    const draft = repositoryOn(db).newDraft('p1', 'switchBox');
+    expect(draft).toEqual({
+      id: 'id-1',
+      projectId: 'p1',
+      classId: 'switchBox',
+      data: { units: 'in', config: { vlan: { value: 1 } } },
+      userData: {},
+    });
+    expect(await db.records.count()).toBe(0);
+  });
+
+  it('refuses a draft of an unknown class', () => {
+    expect(() => repositoryOn(testDatabase()).newDraft('p1', 'robot')).toThrow(
+      'Unknown class "robot"',
+    );
+  });
+
+  it('saves the envelope with creation stamps and a stamp per filled field', async () => {
+    const db = testDatabase();
+    const repository = repositoryOn(db);
+    const draft = repositoryOn(db).newDraft('p1', 'switchBox');
+    const result = await repository.save({
+      ...draft,
+      data: { ...draft.data, name: 'SW-1', config: { vlan: { value: 20 }, note: 'core' } },
+    });
+    const at = '2026-12-05T10:00:00.000Z';
+    const expected = {
+      id: 'id-1',
+      projectId: 'p1',
+      classId: 'switchBox',
+      schemaVersion: 1,
+      data: { units: 'in', name: 'SW-1', config: { vlan: { value: 20 }, note: 'core' } },
+      userData: {},
+      createdAt: at,
+      createdBy: 'Tester',
+      updatedAt: at,
+      updatedBy: 'Tester',
+      deviceId: 'device-1',
+      stamps: { name: at, units: at, 'config.vlan': at, 'config.note': at },
+      deleted: false,
+    };
+    expect(result).toEqual({ ok: true, record: expected, warnings: [] });
+    expect(await db.records.get('id-1')).toEqual(expected);
+    expect(await repository.get('id-1')).toEqual(expected);
+  });
+
+  it('blocks a save with errors and stores nothing', async () => {
+    const db = testDatabase();
+    const repository = repositoryOn(db);
+    const draft = repository.newDraft('p1', 'switchBox');
+    const result = await repository.save({ ...draft, data: { ...draft.data, name: 7 } });
+    expect(result.ok).toBe(false);
+    expect(result.ok ? [] : result.errors.map((issue) => issue.path)).toEqual(['name']);
+    expect(await db.records.count()).toBe(0);
+  });
+
+  it('refuses to save a draft twice, or before the user name is set', async () => {
+    const db = testDatabase();
+    const repository = repositoryOn(db);
+    const draft = repository.newDraft('p1', 'widget');
+    await repository.save(draft);
+    await expect(repository.save(draft)).rejects.toThrow();
+    const unnamed = repositoryOn(db, testSession({ userName: '' }));
+    await expect(unnamed.save(unnamed.newDraft('p1', 'widget'))).rejects.toThrow(
+      'Cannot save before the user name is set',
+    );
+    expect(await db.records.count()).toBe(1);
   });
 });

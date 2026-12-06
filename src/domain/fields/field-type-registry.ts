@@ -314,15 +314,15 @@ const derived: FieldTypeHandler<'derived'> = {
 };
 
 /**
- * The starting values of a group's fields: only those with a default (enum, number) or nested
- * groups that hold one. Conditional fields are left out, since they may never apply; when one
- * starts to apply, the caller fills it from its own `emptyValueOf`.
+ * The starting values of `fields` (a group's, or a whole class's): only those with a default (enum,
+ * number) or nested groups that hold one. Conditional fields are left out, since they may never
+ * apply; when one starts to apply, the caller fills it from its own `emptyValueOf`.
  */
-function defaultsOf(fields: readonly FieldDefinition[]): Record<string, FieldValue> {
+export function defaultValues(fields: readonly FieldDefinition[]): Record<string, FieldValue> {
   const entries = fields.flatMap((child): [string, FieldValue][] => {
     if (child.when !== undefined) return [];
     if (child.type === 'group') {
-      const nested = defaultsOf(child.fields);
+      const nested = defaultValues(child.fields);
       return Object.keys(nested).length === 0 ? [] : [[child.id, nested]];
     }
     if (child.type !== 'enum' && child.type !== 'number') return [];
@@ -342,7 +342,7 @@ const group: FieldTypeHandler<'group'> = {
         !handlerOf(child).counted ||
         isFieldComplete(child, value[child.id], context),
     ),
-  emptyValue: (field) => defaultsOf(field.fields),
+  emptyValue: (field) => defaultValues(field.fields),
   exportCells: (path, field, value) =>
     Object.assign(
       {},
