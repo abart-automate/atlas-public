@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import { CLASSES, deviceClass, MIGRATIONS, type RecordEnvelope } from '../domain/index.ts';
+import { testDatabase, testSession } from './__fixtures__/test-database.ts';
+import type { AtlasDatabase } from './database.ts';
+import { LinkQueries, linkRows, putLinks } from './links.ts';
+import { RecordRepository } from './record-repository.ts';
+
+const schema = { classes: CLASSES, migrations: MIGRATIONS };
+
+function stored(
+  id: string,
+  classId: string,
+  data: Record<string, unknown>,
+  overrides: Partial<RecordEnvelope> = {},
+): RecordEnvelope {
+  return {
+    id,
+    projectId: 'p1',
+    classId,
+    schemaVersion: 1,
+    data,
+    userData: {},
+    createdAt: '2026-01-01T00:00:00.000Z',
+    createdBy: 'Ann',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    updatedBy: 'Ann',
+    deviceId: 'device-0',
+    stamps: {},
+    deleted: false,
+    ...overrides,
+  };
+}
+
+const ethernet = (id: string, vlan: number) =>
+  stored(id, 'network', {
+    name: id,
+    protocol: 'ethernet',
+    protocolConfig: { ethernet: { vlanId: { value: vlan } } },
+  });
+const port = (id: string, networkId: string) => ({ id, number: id, networkId, params: {} });
+
+function repositoryOn(db: AtlasDatabase): RecordRepository {
+  return new RecordRepository({ db, session: testSession(), ...schema });
+}
+
+describe('linkRows', () => {
+  it('stores each link once, keyed from the linking record', () => {
+    const device = stored('d1', 'device', { area: ['a1'], panel: ['pn1'] });
+    expect(linkRows(device, deviceClass)).toEqual([
+      {
+        id: 'd1|area||a1|',
+        projectId: 'p1',
+        kind: 'reference',
+        fromRecordId: 'd1',
+        fromPath: 'area',
+        toRecordId: 'a1',
+      },
+      {
+        id: 'd1|panel||pn1|',
+        projectId: 'p1',
+        kind: 'reference',
+        fromRecordId: 'd1',
+        fromPath: 'panel',
+        toRecordId: 'pn1',
+      },
+    ]);
+  });
+});
+
+describe('putLinks', () => {
+  it("replaces a record's links, and drops them when it is tombstoned", async () => {
+    const db = testDatabase();
+    await putLinks(db, schema, [stored('d1', 'device', { area: ['a1'], panel: ['pn1'] })]);
+    await putLinks(db, schema, [stored('d1', 'device', { area: ['a2'] })]);
+    expect(await db.links.toCollection().primaryKeys()).toEqual(['d1|area||a2|']);
+    await putLinks(db, schema, [stored('d1', 'device', { area: ['a2'] }, { deleted: true })]);
+    await putLinks(db, schema, [stored('x1', 'robot', { area: ['a2'] })]);
+    expect(await db.links.count()).toBe(0);
+  });
+});
+
+describe('links kept by the record repository', () => {
+  it('follow save, edit and undo, and give the derived switch links', async () => {
+    const db = testDatabase();
+    const repository = repositoryOn(db);
+    const draft = repository.newDraft('p1', 'networkSwitch');
+    const saved = await repository.save({
+      ...draft,
+      data: {
+        name: 'SW1',
+        switchPorts: [{ id: 'r1', number: '1', vlanId: 1, link: { recordId: 'd1', portId: 'e1' } }],
+      },
+    });
+    expect(saved.ok).toBe(true);
+    const links = repository.links;
+    expect((await links.switchLinksTo('d1')).map((l) => l.id)).toEqual([
+      `${draft.id}|switchPorts|r1|d1|e1`,
+    ]);
+
+    await repository.edit(draft.id, 'switchPorts', [
+      { id: 'r1', number: '1', vlanId: 1, link: { recordId: 'd2', portId: 'e9' } },
+    ]);
+    await repository.edit(draft.id, 'area', ['a1']);
+    expect(await links.switchLinksTo('d1')).toEqual([]);
+    expect(await links.switchLinksTo('d2')).toHaveLength(1);
+    expect((await links.linksTo('a1')).map((l) => l.kind)).toEqual(['reference']);
+    expect(await links.switchLinksTo('a1')).toEqual([]);
+
+    await repository.undo('p1');
+    await repository.undo('p1');
+    expect(await links.linksTo('a1')).toEqual([]);
+    expect(await links.switchLinksTo('d1')).toHaveLength(1);
+  });
+});
+
+describe('portCandidates', () => {
+  it("offers unlinked ports on the switch port's VLAN, from every class with ports", async () => {
+    const db = testDatabase();
+    await db.records.bulkAdd([
+      ethernet('n10', 10),
+      ethernet('n20', 20),
+      stored('d1', 'device', { name: 'Drive', ports: [port('e1', 'n10'), port('e2', 'n20')] }),
+      stored('d2', 'device', { ports: [port('e3', 'n10'), { id: 'e4' }, null] }),
+      stored('s1', 'networkSwitch', {
+        name: 'SW1',
+        managementPort: [port('m1', 'n10')],
+        switchPorts: [{ id: 'r1', number: '1', link: { recordId: 'd2', portId: 'e3' } }],
+      }),
+      stored('d3', 'device', { ports: [port('e5', 'n10')] }, { deleted: true }),
+      stored('d4', 'device', { ports: [port('e6', 'n10')] }, { schemaVersion: 9 }),
+      stored('d5', 'device', { ports: [port('e7', 'n10')] }, { projectId: 'p2' }),
+    ]);
+    const all = await db.records.toArray();
+    await putLinks(
+      db,
+      schema,
+      all.filter((r) => r.schemaVersion === 1),
+    );
+    const candidates = await new LinkQueries(db, schema).portCandidates('p1', 10);
+    expect(candidates).toEqual([
+      {
+        recordId: 'd1',
+        classId: 'device',
+        recordName: 'Drive',
+        fieldPath: 'ports',
+        portId: 'e1',
+        portNumber: 'e1',
+        networkId: 'n10',
+      },
+      {
+        recordId: 's1',
+        classId: 'networkSwitch',
+        recordName: 'SW1',
+        fieldPath: 'managementPort',
+        portId: 'm1',
+        portNumber: 'm1',
+        networkId: 'n10',
+      },
+    ]);
+    expect(await new LinkQueries(db, schema).portCandidates('p1', 30)).toEqual([]);
+  });
+});

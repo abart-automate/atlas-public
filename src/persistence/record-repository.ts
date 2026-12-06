@@ -21,6 +21,7 @@ import type { AtlasDatabase, HistoryRow, RecordRow } from './database.ts';
 import type { Session } from './session.ts';
 import { SettingsRepository } from './settings-repository.ts';
 import { checkedRecord, migratedRecord, type RecordSchema } from './stored-records.ts';
+import { LinkQueries, putLinks } from './links.ts';
 import { putSummaries } from './summaries.ts';
 
 export { StoredRecordError } from './stored-records.ts';
@@ -68,10 +69,17 @@ export type SaveResult =
 export class RecordRepository {
   readonly #context: RepositoryContext;
   readonly #settings: SettingsRepository;
+  readonly #links: LinkQueries;
 
   constructor(context: RepositoryContext) {
     this.#context = context;
     this.#settings = new SettingsRepository(context.db, context);
+    this.#links = new LinkQueries(context.db, context);
+  }
+
+  /** Questions answered from the link index, such as the switch port picker's. */
+  get links(): LinkQueries {
+    return this.#links;
   }
 
   /** The settings these records are checked and summarised with. */
@@ -144,10 +152,10 @@ export class RecordRepository {
       stamps: Object.fromEntries(filledPaths(definition, recordValues(draft)).map((p) => [p, at])),
       deleted: false,
     };
-    // Links and roll-ups join this transaction as they arrive (C2, C3).
+    // Roll-ups join this transaction when they arrive (C3).
     await db.transaction('rw', this.#writeTables(), async () => {
       await db.records.add(record);
-      await this.#putSummaries([record]);
+      await this.#putDerived([record]);
     });
     return { ok: true, record, warnings };
   }
@@ -186,7 +194,7 @@ export class RecordRepository {
         stamps: { ...row.stamps, ...Object.fromEntries(change.changes.map((c) => [c.path, at])) },
       };
       await db.records.put(record);
-      await this.#putSummaries([record]);
+      await this.#putDerived([record]);
       await this.#clearRedo(row.projectId);
       await db.history.bulkAdd(
         change.changes.map((c) => ({
@@ -250,7 +258,7 @@ export class RecordRepository {
       }
       const records = [...changed.values()];
       await db.records.bulkPut(records);
-      await this.#putSummaries(records);
+      await this.#putDerived(records);
       await db.history.bulkPut(stepRows.map((r) => ({ ...r, undone: direction === 'undo' })));
       return records;
     });
@@ -266,12 +274,17 @@ export class RecordRepository {
   /** Every store a record write touches, with the settings its checks and summaries read. */
   #writeTables() {
     const { db } = this.#context;
-    return [db.records, db.summaries, db.history, db.settings, db.userAttributes];
+    return [db.records, db.summaries, db.links, db.history, db.settings, db.userAttributes];
   }
 
-  /** Writes the summaries of `records`; call inside a transaction over {@link #writeTables}. */
-  async #putSummaries(records: readonly RecordRow[]): Promise<void> {
-    await putSummaries(this.#context.db, records, (id) => this.#settings.summaryShape(id));
+  /**
+   * Writes what is derived from `records`: their summaries and links. Call inside a transaction
+   * over {@link #writeTables}.
+   */
+  async #putDerived(records: readonly RecordRow[]): Promise<void> {
+    const { db } = this.#context;
+    await putSummaries(db, records, (id) => this.#settings.summaryShape(id));
+    await putLinks(db, this.#context, records);
   }
 
   /** A project's history, oldest first. Small: it is trimmed to {@link HISTORY_STEPS} steps. */
@@ -316,14 +329,14 @@ export class RecordRepository {
     const stale = checked.filter((row) => this.#migrated(row) !== row);
     if (stale.length === 0) return checked;
     const { db } = this.#context;
-    // The summaries were built from the old version, so they are rewritten with the record.
+    // Summaries and links were built from the old version, so they are rewritten with the record.
     const saved = await db.transaction('rw', this.#writeTables(), async () => {
       const fresh = await db.records.bulkGet(stale.map((row) => row.id));
       const migrated = fresh.flatMap((row) =>
         row === undefined ? [] : [this.#migrated(checkedRecord(row))],
       );
       await db.records.bulkPut(migrated);
-      await this.#putSummaries(migrated);
+      await this.#putDerived(migrated);
       return new Map(migrated.map((row) => [row.id, row]));
     });
     return checked.map((row) => saved.get(row.id) ?? row);

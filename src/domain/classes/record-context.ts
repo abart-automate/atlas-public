@@ -5,6 +5,7 @@
  * @packageDocumentation
  */
 import type { ProtocolRegistry } from '../protocols/protocol-registry.ts';
+import { valueAtPath } from '../schema/conditions.ts';
 import type { LinkedRecord, RecordValidationContext } from '../validation/validate-record.ts';
 import { networkClass } from './site-classes.ts';
 
@@ -26,4 +27,20 @@ export function recordValidationContext(
       return typeof protocolId === 'string' ? protocols.get(protocolId)?.portFields : undefined;
     },
   };
+}
+
+/** Field ID of a protocol's VLAN setting, read from the Network's chosen protocol settings. */
+export const NETWORK_VLAN_FIELD = 'vlanId';
+
+/**
+ * The VLAN of `network`: the VLAN ID in the settings of its chosen protocol. `undefined` when the
+ * record is not a Network, or its protocol has no VLAN (only Ethernet does) or none is set.
+ */
+export function networkVlanId(network: LinkedRecord): number | undefined {
+  if (network.classId !== networkClass.id) return undefined;
+  const protocolId = network.data['protocol'];
+  if (typeof protocolId !== 'string') return undefined;
+  const vlan = valueAtPath(network.data, `protocolConfig.${protocolId}.${NETWORK_VLAN_FIELD}`);
+  if (typeof vlan !== 'object' || vlan === null || !('value' in vlan)) return undefined;
+  return typeof vlan.value === 'number' ? vlan.value : undefined;
 }

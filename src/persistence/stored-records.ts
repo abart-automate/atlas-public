@@ -58,3 +58,16 @@ export function migratedRecord(schema: RecordSchema, row: RecordRow): RecordRow 
 export function currentRecord(schema: RecordSchema, row: RecordRow): RecordRow {
   return migratedRecord(schema, checkedRecord(row));
 }
+
+/**
+ * `row` checked and current, in a list of one, or an empty list when it cannot be read: for
+ * derived stores and queries, which skip such a record. Reading it directly reports the problem.
+ */
+export function readableRecord(schema: RecordSchema, row: RecordRow): RecordRow[] {
+  try {
+    return [currentRecord(schema, row)];
+  } catch (error) {
+    if (error instanceof StoredRecordError) return [];
+    throw error;
+  }
+}

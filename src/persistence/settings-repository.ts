@@ -27,7 +27,7 @@ import {
   type UserAttributes,
 } from '../domain/index.ts';
 import type { AtlasDatabase } from './database.ts';
-import { currentRecord, StoredRecordError, type RecordSchema } from './stored-records.ts';
+import { readableRecord, type RecordSchema } from './stored-records.ts';
 import { putSummaries, type SummaryShape } from './summaries.ts';
 
 /** Settings keys, one row each; per-class settings are maps keyed by class ID. */
@@ -228,14 +228,7 @@ export class SettingsRepository {
       [db.records, db.summaries, db.settings, db.userAttributes],
       async () => {
         const rows = await db.records.filter((row) => row.classId === classId).toArray();
-        const records = rows.flatMap((row) => {
-          try {
-            return [currentRecord(this.#schema, row)];
-          } catch (error) {
-            if (error instanceof StoredRecordError) return [];
-            throw error;
-          }
-        });
+        const records = rows.flatMap((row) => readableRecord(this.#schema, row));
         await putSummaries(db, records, (id) => this.summaryShape(id));
       },
     );

@@ -1,0 +1,82 @@
+/**
+ * The links a record makes, read from its values: one per record ID in a reference or children
+ * field, and one per switch port that links to a port. Links are stored once, on the record that
+ * makes them; the other side is found through an index (DECISIONS › Links store).
+ *
+ * @packageDocumentation
+ */
+import type { PortLink } from '../fields/field-values.ts';
+import { applicableFields, valueAtPath } from '../schema/conditions.ts';
+import type { ClassDefinition } from '../schema/define-class.ts';
+import { walkFields } from '../schema/field-tree.ts';
+
+/** What made a link: a reference field, a children field, or a switch port. */
+export type LinkKind = 'reference' | 'children' | 'switchPort';
+
+/** One link from a record to another record (and, for a switch port, to one of its ports). */
+export interface RecordLink {
+  readonly kind: LinkKind;
+  /** Path of the linking field, such as `panel` or `switchPorts`. */
+  readonly fromPath: string;
+  /** For a switch port, the ID of the port row that holds the link. */
+  readonly fromRowId?: string;
+  readonly toRecordId: string;
+  /** For a switch port, the ID of the linked port on the other record. */
+  readonly toPortId?: string;
+}
+
+/**
+ * Every link a record of class `definition` holding `values` makes, without repeats. Fields that
+ * do not apply to the record make none; malformed values are skipped (validation reports them).
+ * User attributes are never linkable, so only the class's own fields are read.
+ */
+export function recordLinks(
+  definition: ClassDefinition,
+  values: Readonly<Record<string, unknown>>,
+): RecordLink[] {
+  const links = new Map<string, RecordLink>();
+  const add = (link: RecordLink) => links.set(linkKey(link), link);
+  walkFields(applicableFields(definition.fields, values), (path, field) => {
+    const value = valueAtPath(values, path);
+    if (!Array.isArray(value)) return;
+    const items: unknown[] = value;
+    if (field.type === 'reference' || field.type === 'children') {
+      for (const id of items) {
+        if (typeof id === 'string') add({ kind: field.type, fromPath: path, toRecordId: id });
+      }
+    } else if (field.type === 'switchPorts') {
+      for (const row of items) {
+        const link = portLinkOf(row);
+        if (link === undefined) continue;
+        add({
+          kind: 'switchPort',
+          fromPath: path,
+          fromRowId: link.rowId,
+          toRecordId: link.recordId,
+          toPortId: link.portId,
+        });
+      }
+    }
+  });
+  return [...links.values()];
+}
+
+/**
+ * A key naming `link` from its record: `fromPath|fromRowId|toRecordId|toPortId`, empty parts
+ * left blank. Prefixed with the linking record's ID, it identifies a stored link.
+ */
+export function linkKey(link: RecordLink): string {
+  return [link.fromPath, link.fromRowId ?? '', link.toRecordId, link.toPortId ?? ''].join('|');
+}
+
+/** The row ID and link of a switch port row, when it links somewhere. */
+function portLinkOf(row: unknown): (PortLink & { readonly rowId: string }) | undefined {
+  if (!isObject(row) || typeof row['id'] !== 'string' || !isObject(row['link'])) return undefined;
+  const { recordId, portId } = row['link'];
+  if (typeof recordId !== 'string' || typeof portId !== 'string') return undefined;
+  return { rowId: row['id'], recordId, portId };
+}
+
+function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}

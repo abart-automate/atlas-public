@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 import Dexie, { type DexieOptions, type EntityTable } from 'dexie';
-import type { Completion, RecordEnvelope } from '../domain/index.ts';
+import type { Completion, LinkKind, RecordEnvelope } from '../domain/index.ts';
 
 /** Every saved record, whatever its class. Tombstoned records stay (`deleted: true`). */
 export type RecordRow = RecordEnvelope;
@@ -26,9 +26,6 @@ export interface SummaryRow {
   /** Values of the class's chosen list columns, keyed by field path. */
   readonly columns: Readonly<Record<string, unknown>>;
 }
-
-/** What made a link: a reference field, a children field, or a switch port. */
-export type LinkKind = 'reference' | 'children' | 'switchPort';
 
 /**
  * One link from a record to another, derived from the linking record's values and stored once

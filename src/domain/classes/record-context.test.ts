@@ -3,7 +3,7 @@ import { PROTOCOLS } from '../protocols/protocols.ts';
 import { validateRecord, type LinkedRecord } from '../validation/validate-record.ts';
 import { areaClass } from './site-classes.ts';
 import { deviceClass } from './device-classes.ts';
-import { recordValidationContext } from './record-context.ts';
+import { networkVlanId, recordValidationContext } from './record-context.ts';
 
 const records: Readonly<Record<string, LinkedRecord>> = {
   a1: { classId: 'area', data: { name: 'Line 1', parentArea: ['a2'] } },
@@ -45,5 +45,24 @@ describe('recordValidationContext', () => {
     expect(
       validateRecord(areaClass, { id: 'a1', data: { parentArea: ['a2'] } }, context).warnings,
     ).toEqual([{ path: 'parentArea', message: 'Links form a cycle back to this record' }]);
+  });
+});
+
+describe('networkVlanId', () => {
+  const ethernet = (vlanId: unknown) => ({
+    classId: 'network',
+    data: { protocol: 'ethernet', protocolConfig: { ethernet: { vlanId } } },
+  });
+
+  it("reads the VLAN of a Network's chosen protocol", () => {
+    expect(networkVlanId(ethernet({ value: 20 }))).toBe(20);
+  });
+
+  it('is undefined for no VLAN, a protocol without one, or a record that is not a Network', () => {
+    expect(networkVlanId(ethernet(undefined))).toBeUndefined();
+    expect(networkVlanId(ethernet({ value: '20' }))).toBeUndefined();
+    expect(networkVlanId(records['rio'] as LinkedRecord)).toBeUndefined();
+    expect(networkVlanId(records['fresh'] as LinkedRecord)).toBeUndefined();
+    expect(networkVlanId({ classId: 'area', data: ethernet({ value: 20 }).data })).toBeUndefined();
   });
 });
