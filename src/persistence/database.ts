@@ -1,0 +1,134 @@
+/**
+ * The IndexedDB database: its stores, their indexes and the rows they hold.
+ *
+ * Database versions are append-only: a shipped version is never edited. A schema change adds a
+ * new entry to {@link DATABASE_VERSIONS}, with an upgrade function when stored rows must change.
+ *
+ * @packageDocumentation
+ */
+import Dexie, { type DexieOptions, type EntityTable } from 'dexie';
+import type { Completion, RecordEnvelope } from '../domain/index.ts';
+
+/** Every saved record, whatever its class. Tombstoned records stay (`deleted: true`). */
+export type RecordRow = RecordEnvelope;
+
+/** One row per live record: what lists, sort and filter read, so they never load whole records. */
+export interface SummaryRow {
+  readonly id: string;
+  readonly projectId: string;
+  readonly classId: string;
+  readonly name: string;
+  readonly areaId?: string;
+  readonly panelId?: string;
+  readonly completion: Completion;
+  /** Key of the record's first photo thumbnail; empty until media arrives (Phase 3). */
+  readonly thumbKey?: string;
+  /** Values of the class's chosen list columns, keyed by field path. */
+  readonly columns: Readonly<Record<string, unknown>>;
+}
+
+/** What made a link: a reference field, a children field, or a switch port. */
+export type LinkKind = 'reference' | 'children' | 'switchPort';
+
+/**
+ * One link from a record to another, derived from the linking record's values and stored once
+ * (the other side is found through the `toRecordId` index). Covers every kind of link, so finding
+ * what refers to a record is one query (DECISIONS › Links store).
+ */
+export interface LinkRow {
+  /** `fromRecordId|fromPath|fromRowId|toRecordId|toPortId`, empty parts left blank. */
+  readonly id: string;
+  readonly projectId: string;
+  readonly kind: LinkKind;
+  readonly fromRecordId: string;
+  /** Path of the linking field, such as `panel` or `switchPorts`. */
+  readonly fromPath: string;
+  /** For a switch port, the ID of the port row that holds the link. */
+  readonly fromRowId?: string;
+  readonly toRecordId: string;
+  /** For a switch port, the ID of the linked port on the other record. */
+  readonly toPortId?: string;
+}
+
+/** Record counts per class and completion of a Project, Area or Panel. */
+export interface RollupRow {
+  /** ID of the Project, Area or Panel record. */
+  readonly scopeId: string;
+  readonly projectId: string;
+  readonly counts: Readonly<Record<string, number>>;
+  readonly completion: Completion;
+}
+
+/** One field change, for undo and redo. */
+export interface HistoryRow {
+  /** Order of the change; given by the database. */
+  readonly seq?: number;
+  readonly projectId: string;
+  readonly recordId: string;
+  readonly fieldPath: string;
+  readonly before: unknown;
+  readonly after: unknown;
+  readonly at: string;
+}
+
+/** One setting, such as a required override (`classId.fieldPath`), the user name or the theme. */
+export interface SettingRow {
+  readonly key: string;
+  readonly value: unknown;
+}
+
+/** The user attribute definitions of one class, in display order; checked when applied. */
+export interface UserAttributesRow {
+  readonly classId: string;
+  readonly attributes: readonly unknown[];
+}
+
+/** One database version: Dexie store definitions (primary key first, then indexes). */
+export interface DatabaseVersion {
+  readonly version: number;
+  readonly stores: Readonly<Record<string, string>>;
+}
+
+/**
+ * Every database version, oldest first. Append-only: never edit a shipped entry.
+ *
+ * Indexes serve the Phase 2 queries: records and summaries by project and class, summaries by
+ * Area and Panel for filters, links by either end (references and the switch port picker),
+ * roll-ups by project, and history in order per project and by record.
+ */
+export const DATABASE_VERSIONS: readonly DatabaseVersion[] = [
+  {
+    version: 1,
+    stores: {
+      records: 'id, projectId, [projectId+classId]',
+      summaries: 'id, [projectId+classId], [projectId+areaId], [projectId+panelId]',
+      links: 'id, projectId, fromRecordId, toRecordId, [toRecordId+toPortId]',
+      rollups: 'scopeId, projectId',
+      history: '++seq, [projectId+seq], recordId',
+      settings: 'key',
+      userAttributes: 'classId',
+    },
+  },
+];
+
+/** The database name, one for every project (DECISIONS › Databases). */
+export const DATABASE_NAME = 'controls-atlas';
+
+/** The Controls Atlas database, with every version applied. */
+export class AtlasDatabase extends Dexie {
+  declare readonly records: EntityTable<RecordRow, 'id'>;
+  declare readonly summaries: EntityTable<SummaryRow, 'id'>;
+  declare readonly links: EntityTable<LinkRow, 'id'>;
+  declare readonly rollups: EntityTable<RollupRow, 'scopeId'>;
+  declare readonly history: EntityTable<HistoryRow, 'seq'>;
+  declare readonly settings: EntityTable<SettingRow, 'key'>;
+  declare readonly userAttributes: EntityTable<UserAttributesRow, 'classId'>;
+
+  /**
+   * Opens (lazily) the database called `name`. Tests pass fake-indexeddb through `options`.
+   */
+  constructor(name: string = DATABASE_NAME, options?: DexieOptions) {
+    super(name, options);
+    for (const { version, stores } of DATABASE_VERSIONS) this.version(version).stores(stores);
+  }
+}
