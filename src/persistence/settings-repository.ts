@@ -3,6 +3,9 @@
  * theme, and each class's user attributes. Also gives the effective definition of a class (its
  * attributes added and overrides applied), which validation and completion use.
  *
+ * A change to a class's list columns, overrides or attributes rebuilds that class's summaries in
+ * the same transaction, so lists always show what the settings say.
+ *
  * The user name and device ID are settings too, kept by the session (see `session.ts`).
  *
  * @packageDocumentation
@@ -24,6 +27,8 @@ import {
   type UserAttributes,
 } from '../domain/index.ts';
 import type { AtlasDatabase } from './database.ts';
+import { currentRecord, StoredRecordError, type RecordSchema } from './stored-records.ts';
+import { putSummaries, type SummaryShape } from './summaries.ts';
 
 /** Settings keys, one row each; per-class settings are maps keyed by class ID. */
 export const SETTING_KEYS = {
@@ -61,14 +66,19 @@ function idOf(entry: unknown): unknown {
   return isRecord(entry) ? entry['id'] : undefined;
 }
 
-/** Reads and writes settings. Every write is one row, so each is atomic on its own. */
+/** Reads and writes settings. Each write is one transaction, with any summaries it rebuilds. */
 export class SettingsRepository {
   readonly #db: AtlasDatabase;
-  readonly #classes: ClassRegistry;
+  readonly #schema: RecordSchema;
 
-  constructor(db: AtlasDatabase, classes: ClassRegistry) {
+  constructor(db: AtlasDatabase, schema: RecordSchema) {
     this.#db = db;
-    this.#classes = classes;
+    this.#schema = schema;
+  }
+
+  /** The record classes these settings apply to. */
+  get #classes(): ClassRegistry {
+    return this.#schema.classes;
   }
 
   /** Every required override, keyed `classId.fieldPath`. */
@@ -87,7 +97,7 @@ export class SettingsRepository {
     if (findField(definition.fields, path) === undefined) {
       throw new Error(`"${path}" is not a field of ${classId}`);
     }
-    await this.#db.transaction('rw', this.#db.settings, async () => {
+    await this.#changeClass(classId, async () => {
       const next = withOverride(await this.overrides(), classId, path, override);
       await this.#put(SETTING_KEYS.requiredOverrides, next);
     });
@@ -95,7 +105,7 @@ export class SettingsRepository {
 
   /** "Reset to default": deletes the override for `classId` and `path`. */
   async resetOverride(classId: string, path: string): Promise<void> {
-    await this.#db.transaction('rw', this.#db.settings, async () => {
+    await this.#changeClass(classId, async () => {
       const next = withoutOverride(await this.overrides(), classId, path);
       await this.#put(SETTING_KEYS.requiredOverrides, next);
     });
@@ -111,7 +121,7 @@ export class SettingsRepository {
     const { definition } = await this.effectiveDefinition(classId);
     const unknown = paths.filter((path) => findField(definition.fields, path) === undefined);
     if (unknown.length > 0) throw new Error(`Not fields of ${classId}: ${unknown.join(', ')}`);
-    await this.#setList(SETTING_KEYS.listColumns, classId, paths);
+    await this.#changeClass(classId, () => this.#setList(SETTING_KEYS.listColumns, classId, paths));
   }
 
   /** The IDs of the form sections the user collapsed for `classId`. */
@@ -150,7 +160,7 @@ export class SettingsRepository {
   async saveUserAttribute(classId: string, attribute: UserAttribute): Promise<void> {
     const definition = this.classDefinition(classId);
     const parsed = userAttributeSchema.parse(attribute);
-    await this.#db.transaction('rw', this.#db.userAttributes, async () => {
+    await this.#changeClass(classId, async () => {
       const current = await this.#attributesOf(classId);
       const index = current.findIndex((a) => idOf(a) === parsed.id);
       const stored = userAttributeSchema.safeParse(current[index]);
@@ -176,7 +186,7 @@ export class SettingsRepository {
    * reused (DECISIONS › Removing a user attribute).
    */
   async retireUserAttribute(classId: string, attributeId: string): Promise<void> {
-    await this.#db.transaction('rw', this.#db.userAttributes, async () => {
+    await this.#changeClass(classId, async () => {
       const current = await this.#attributesOf(classId);
       if (!current.some((a) => idOf(a) === attributeId)) {
         throw new Error(`No attribute "${attributeId}" on ${classId}`);
@@ -198,6 +208,39 @@ export class SettingsRepository {
     return effectiveClass(definition, attributes, overrides);
   }
 
+  /** What summaries of `classId` are built from: its effective definition and list columns. */
+  async summaryShape(classId: string): Promise<SummaryShape> {
+    const [{ definition }, columns] = await Promise.all([
+      this.effectiveDefinition(classId),
+      this.listColumns(classId),
+    ]);
+    return { definition, columns };
+  }
+
+  /**
+   * Rewrites the summary of every live record of `classId`, in every project. A record that
+   * cannot be read keeps the summary it had; reading it reports the problem.
+   */
+  async rebuildSummaries(classId: string): Promise<void> {
+    const db = this.#db;
+    await db.transaction(
+      'rw',
+      [db.records, db.summaries, db.settings, db.userAttributes],
+      async () => {
+        const rows = await db.records.filter((row) => row.classId === classId).toArray();
+        const records = rows.flatMap((row) => {
+          try {
+            return [currentRecord(this.#schema, row)];
+          } catch (error) {
+            if (error instanceof StoredRecordError) return [];
+            throw error;
+          }
+        });
+        await putSummaries(db, records, (id) => this.summaryShape(id));
+      },
+    );
+  }
+
   /** The shipped class `classId`; an unknown class is a programming error. */
   classDefinition(classId: string): ClassDefinition {
     const definition = this.#classes.get(classId);
@@ -211,6 +254,19 @@ export class SettingsRepository {
    */
   async #attributesOf(classId: string): Promise<readonly unknown[]> {
     return (await this.#db.userAttributes.get(classId))?.attributes ?? [];
+  }
+
+  /** Runs `change` to the settings of `classId`, then rebuilds its summaries, as one transaction. */
+  async #changeClass(classId: string, change: () => Promise<void>): Promise<void> {
+    const db = this.#db;
+    await db.transaction(
+      'rw',
+      [db.records, db.summaries, db.settings, db.userAttributes],
+      async () => {
+        await change();
+        await this.rebuildSummaries(classId);
+      },
+    );
   }
 
   async #setList(key: string, classId: string, items: readonly string[]): Promise<void> {

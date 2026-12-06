@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLASSES, findField } from '../domain/index.ts';
+import { CLASSES, findField, MIGRATIONS } from '../domain/index.ts';
 import { testDatabase } from './__fixtures__/test-database.ts';
 import type { AtlasDatabase } from './database.ts';
 import { SETTING_KEYS, SettingsRepository } from './settings-repository.ts';
@@ -7,7 +7,7 @@ import { SETTING_KEYS, SettingsRepository } from './settings-repository.ts';
 const assetTag = { id: 'assetTag', type: 'text', label: 'Asset tag' } as const;
 
 function settingsOn(db: AtlasDatabase = testDatabase()): SettingsRepository {
-  return new SettingsRepository(db, CLASSES);
+  return new SettingsRepository(db, { classes: CLASSES, migrations: MIGRATIONS });
 }
 
 describe('required overrides', () => {

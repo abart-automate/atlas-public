@@ -17,6 +17,7 @@ export * from './schema/user-attributes.ts';
 export * from './schema/effective-class.ts';
 export * from './schema/migrations.ts';
 export * from './groups/shared-groups.ts';
+export * from './groups/record-keys.ts';
 export * from './protocols/protocol-registry.ts';
 export * from './protocols/protocols.ts';
 export * from './classes/site-classes.ts';

@@ -8,8 +8,6 @@ import {
   applyFieldChange,
   defaultValues,
   findField,
-  migrateData,
-  recordEnvelopeSchema,
   recordValues,
   USER_DATA,
   validateRecord,
@@ -17,37 +15,23 @@ import {
   walkFields,
   withValueAt,
   type ClassDefinition,
-  type ClassRegistry,
-  type MigrationRegistry,
   type RecordIssue,
 } from '../domain/index.ts';
 import type { AtlasDatabase, HistoryRow, RecordRow } from './database.ts';
-import { SettingsRepository } from './settings-repository.ts';
 import type { Session } from './session.ts';
+import { SettingsRepository } from './settings-repository.ts';
+import { checkedRecord, migratedRecord, type RecordSchema } from './stored-records.ts';
+import { putSummaries } from './summaries.ts';
+
+export { StoredRecordError } from './stored-records.ts';
 
 /** How many undo steps each project keeps (DECISIONS › Undo). */
 export const HISTORY_STEPS = 200;
 
 /** What the repository works with. Injected, so tests can fix the session and the schema. */
-export interface RepositoryContext {
+export interface RepositoryContext extends RecordSchema {
   readonly db: AtlasDatabase;
   readonly session: Session;
-  readonly classes: ClassRegistry;
-  readonly migrations: MigrationRegistry;
-}
-
-/**
- * Thrown when a stored record cannot be read: its envelope is damaged, its class is unknown, or it
- * was written by a newer app version (update the app to read it).
- */
-export class StoredRecordError extends Error {
-  readonly recordId: string;
-
-  constructor(recordId: string, reason: string) {
-    super(`Record ${recordId} cannot be read: ${reason}`);
-    this.name = 'StoredRecordError';
-    this.recordId = recordId;
-  }
 }
 
 /** Options for listing records. */
@@ -77,14 +61,22 @@ export type SaveResult =
       readonly warnings: readonly RecordIssue[];
     };
 
-/** Reads and writes records of every class. */
+/**
+ * Reads and writes records of every class, keeping their summaries in step. Change settings
+ * through {@link settings}, which rebuilds summaries the change affects.
+ */
 export class RecordRepository {
   readonly #context: RepositoryContext;
   readonly #settings: SettingsRepository;
 
   constructor(context: RepositoryContext) {
     this.#context = context;
-    this.#settings = new SettingsRepository(context.db, context.classes);
+    this.#settings = new SettingsRepository(context.db, context);
+  }
+
+  /** The settings these records are checked and summarised with. */
+  get settings(): SettingsRepository {
+    return this.#settings;
   }
 
   /** The record with this ID (tombstoned ones included), migrated to its class's current version. */
@@ -152,9 +144,10 @@ export class RecordRepository {
       stamps: Object.fromEntries(filledPaths(definition, recordValues(draft)).map((p) => [p, at])),
       deleted: false,
     };
-    // Derived stores (summaries, links, roll-ups) join this transaction as they arrive (C1–C3).
-    await db.transaction('rw', db.records, async () => {
+    // Links and roll-ups join this transaction as they arrive (C2, C3).
+    await db.transaction('rw', this.#writeTables(), async () => {
       await db.records.add(record);
+      await this.#putSummaries([record]);
     });
     return { ok: true, record, warnings };
   }
@@ -169,8 +162,7 @@ export class RecordRepository {
   async edit(recordId: string, path: string, value: unknown): Promise<SaveResult> {
     const { db, session } = this.#context;
     this.#requireUserName();
-    const tables = [db.records, db.history, db.settings, db.userAttributes];
-    return db.transaction('rw', tables, async (): Promise<SaveResult> => {
+    return db.transaction('rw', this.#writeTables(), async (): Promise<SaveResult> => {
       const row = await this.#stored(recordId);
       if (row.deleted) throw new Error(`Record ${recordId} is deleted`);
       const { definition } = await this.#settings.effectiveDefinition(row.classId);
@@ -194,6 +186,7 @@ export class RecordRepository {
         stamps: { ...row.stamps, ...Object.fromEntries(change.changes.map((c) => [c.path, at])) },
       };
       await db.records.put(record);
+      await this.#putSummaries([record]);
       await this.#clearRedo(row.projectId);
       await db.history.bulkAdd(
         change.changes.map((c) => ({
@@ -232,7 +225,7 @@ export class RecordRepository {
   async #replay(projectId: string, direction: 'undo' | 'redo'): Promise<RecordRow[]> {
     const { db, session } = this.#context;
     this.#requireUserName();
-    return db.transaction('rw', db.records, db.history, async () => {
+    return db.transaction('rw', this.#writeTables(), async () => {
       const rows = await this.#projectHistory(projectId);
       const pick =
         direction === 'undo'
@@ -257,6 +250,7 @@ export class RecordRepository {
       }
       const records = [...changed.values()];
       await db.records.bulkPut(records);
+      await this.#putSummaries(records);
       await db.history.bulkPut(stepRows.map((r) => ({ ...r, undone: direction === 'undo' })));
       return records;
     });
@@ -266,7 +260,18 @@ export class RecordRepository {
   async #stored(id: string): Promise<RecordRow> {
     const stored = await this.#context.db.records.get(id);
     if (stored === undefined) throw new Error(`No record ${id}`);
-    return this.#migrated(this.#check(stored));
+    return this.#migrated(checkedRecord(stored));
+  }
+
+  /** Every store a record write touches, with the settings its checks and summaries read. */
+  #writeTables() {
+    const { db } = this.#context;
+    return [db.records, db.summaries, db.history, db.settings, db.userAttributes];
+  }
+
+  /** Writes the summaries of `records`; call inside a transaction over {@link #writeTables}. */
+  async #putSummaries(records: readonly RecordRow[]): Promise<void> {
+    await putSummaries(this.#context.db, records, (id) => this.#settings.summaryShape(id));
   }
 
   /** A project's history, oldest first. Small: it is trimmed to {@link HISTORY_STEPS} steps. */
@@ -307,44 +312,26 @@ export class RecordRepository {
    * copy.
    */
   async #upToDate(rows: readonly RecordRow[]): Promise<RecordRow[]> {
-    const checked = rows.map((row) => this.#check(row));
+    const checked = rows.map(checkedRecord);
     const stale = checked.filter((row) => this.#migrated(row) !== row);
     if (stale.length === 0) return checked;
     const { db } = this.#context;
-    const saved = await db.transaction('rw', db.records, async () => {
+    // The summaries were built from the old version, so they are rewritten with the record.
+    const saved = await db.transaction('rw', this.#writeTables(), async () => {
       const fresh = await db.records.bulkGet(stale.map((row) => row.id));
       const migrated = fresh.flatMap((row) =>
-        row === undefined ? [] : [this.#migrated(this.#check(row))],
+        row === undefined ? [] : [this.#migrated(checkedRecord(row))],
       );
       await db.records.bulkPut(migrated);
+      await this.#putSummaries(migrated);
       return new Map(migrated.map((row) => [row.id, row]));
     });
     return checked.map((row) => saved.get(row.id) ?? row);
   }
 
-  /**
-   * `row` checked as a record envelope, or a {@link StoredRecordError} saying why it is not one.
-   * Stored rows are typed but not trusted: an older app or a bad import may have written them.
-   */
-  #check(row: RecordRow): RecordRow {
-    const parsed = recordEnvelopeSchema.safeParse(row);
-    if (parsed.success) return parsed.data;
-    throw new StoredRecordError(
-      row.id,
-      `damaged envelope (${parsed.error.issues[0]?.message ?? ''})`,
-    );
-  }
-
   /** `row` at its class's current version: the same object when it already is. */
   #migrated(row: RecordRow): RecordRow {
-    const definition = this.#context.classes.get(row.classId);
-    if (definition === undefined) {
-      throw new StoredRecordError(row.id, `unknown class "${row.classId}"`);
-    }
-    if (row.schemaVersion === definition.version) return row;
-    const result = migrateData(definition, this.#context.migrations, row.data, row.schemaVersion);
-    if (!result.ok) throw new StoredRecordError(row.id, result.reason);
-    return { ...row, data: { ...result.data }, schemaVersion: definition.version };
+    return migratedRecord(this.#context, row);
   }
 }
 
