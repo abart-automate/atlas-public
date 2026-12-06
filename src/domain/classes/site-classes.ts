@@ -29,13 +29,11 @@ export const projectClass: ClassDefinition = defineClass({
       id: 'units',
       type: 'enum',
       label: 'Units',
-      options: [
-        { value: 'in', label: 'Inches' },
-        { value: 'mm', label: 'Millimetres' },
-      ],
+      // Inches only (G1). Kept as a hidden field so the ID is in place if other units return.
+      options: [{ value: 'in', label: 'Inches' }],
       default: 'in',
       required: false,
-      hidden: false,
+      hidden: true,
     },
     {
       id: 'resolutionCap',

@@ -183,6 +183,37 @@ describe('group', () => {
     expect(isFieldComplete(rating, complete, context)).toBe(false);
   });
 
+  it('starts with the defaults of its fields, nested groups included, leaving out conditional ones', () => {
+    const vlan = { ...base, id: 'vlanId', type: 'number', default: 1 } as const;
+    const units = {
+      ...base,
+      id: 'units',
+      type: 'enum',
+      options: [{ value: 'in', label: 'Inches' }],
+      default: 'in',
+    } as const;
+    const ethernet: GroupField = {
+      ...base,
+      id: 'ethernet',
+      type: 'group',
+      fields: [vlan, text('mask')],
+    };
+    const config: GroupField = {
+      ...base,
+      id: 'config',
+      type: 'group',
+      fields: [
+        units,
+        { ...ethernet, id: 'always' },
+        { ...ethernet, when: { path: 'protocol', values: ['ethernet'] } },
+        { ...ethernet, id: 'none', fields: [text('x')] },
+      ],
+    };
+    expect(emptyValueOf(rating)).toEqual({});
+    expect(emptyValueOf(ethernet)).toEqual({ vlanId: { value: 1 } });
+    expect(emptyValueOf(config)).toEqual({ units: 'in', always: { vlanId: { value: 1 } } });
+  });
+
   it('exports its fields under its own prefix', () => {
     expect(exportField('input', rating, { voltage: '480' })).toEqual({
       'input.voltage': '480',
@@ -277,6 +308,11 @@ describe('definitionProblems', () => {
       't.Bad: field ID must be camelCase',
     ],
     ['empty group', group('g'), 'g: a group needs at least one field'],
+    [
+      'number with an infinite default',
+      { ...base, id: 'n', type: 'number', default: Number.POSITIVE_INFINITY },
+      'n: a number default must be finite',
+    ],
     ['repeated group field', group('g', text('x'), text('x')), 'g: duplicate field "x"'],
   ])('reports a %s', (_name, definition, problem) => {
     expect(definitionProblems(definition)).toEqual([problem]);

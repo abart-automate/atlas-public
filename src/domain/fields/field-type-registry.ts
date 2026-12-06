@@ -131,7 +131,7 @@ const number: FieldTypeHandler<'number'> = {
           error: `Unit must be ${unit}`,
         }),
   isComplete: () => true,
-  emptyValue: () => undefined,
+  emptyValue: (field) => (field.default === undefined ? undefined : { value: field.default }),
   exportCells: (path, field, value) => ({
     [path]: value?.value ?? null,
     [`${path}.unit`]: value === undefined ? null : (value.unit ?? field.unit ?? null),
@@ -305,6 +305,25 @@ const derived: FieldTypeHandler<'derived'> = {
   counted: false,
 };
 
+/**
+ * The starting values of a group's fields: only those with a default (enum, number) or nested
+ * groups that hold one. Conditional fields are left out, since they may never apply; when one
+ * starts to apply, the caller fills it from its own `emptyValueOf`.
+ */
+function defaultsOf(fields: readonly FieldDefinition[]): Record<string, FieldValue> {
+  const entries = fields.flatMap((child): [string, FieldValue][] => {
+    if (child.when !== undefined) return [];
+    if (child.type === 'group') {
+      const nested = defaultsOf(child.fields);
+      return Object.keys(nested).length === 0 ? [] : [[child.id, nested]];
+    }
+    if (child.type !== 'enum' && child.type !== 'number') return [];
+    const value = emptyValueOf(child);
+    return value === undefined ? [] : [[child.id, value]];
+  });
+  return Object.fromEntries(entries);
+}
+
 const group: FieldTypeHandler<'group'> = {
   valueSchema: (field, context) => objectOf(field.fields, context),
   isComplete: (value, field, context) =>
@@ -315,7 +334,7 @@ const group: FieldTypeHandler<'group'> = {
         !handlerOf(child).counted ||
         isFieldComplete(child, value[child.id], context),
     ),
-  emptyValue: () => ({}),
+  emptyValue: (field) => defaultsOf(field.fields),
   exportCells: (path, field, value) =>
     Object.assign(
       {},

@@ -14,9 +14,10 @@ import {
 } from './site-classes.ts';
 
 describe('Project', () => {
-  it('has units defaulting to inches and an optional resolution cap', () => {
+  it('has units in inches only, hidden, and an optional resolution cap', () => {
     const units = findField(projectClass.fields, 'units');
     expect(units && emptyValueOf(units)).toBe('in');
+    expect(units).toMatchObject({ hidden: true, options: [{ value: 'in', label: 'Inches' }] });
     expect(findField(projectClass.fields, 'resolutionCap')).toMatchObject({
       required: false,
       unit: 'px',

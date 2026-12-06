@@ -83,6 +83,8 @@ export type LongTextField = FieldBase<'longText'>;
 export interface NumberField extends FieldBase<'number'> {
   /** Fixed unit, such as `V`. When absent, lengths take the project's units setting. */
   readonly unit?: string;
+  /** Number a new record starts with, such as VLAN 1 on an Ethernet network. Users can change it. */
+  readonly default?: number;
 }
 
 /** One option of an enum field. The `value` is permanent; the label may change. */

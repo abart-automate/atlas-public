@@ -72,6 +72,16 @@ describe('number', () => {
     expect(emptyValueOf(height)).toBeUndefined();
   });
 
+  it('starts at its default when it has one', () => {
+    const vlan: NumberField = { ...height, id: 'vlanId', default: 1 };
+    expect(emptyValueOf(vlan)).toEqual({ value: 1 });
+    expect(valid(vlan, emptyValueOf(vlan))).toBe(true);
+    expect(exportField('vlanId', vlan, { value: 1 })).toEqual({
+      vlanId: 1,
+      'vlanId.unit': null,
+    });
+  });
+
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])('rejects %s', (n) => {
     expect(valid(height, { value: n })).toBe(false);
   });

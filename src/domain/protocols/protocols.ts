@@ -50,7 +50,7 @@ export const V1_PROTOCOLS: readonly Protocol[] = [
     label: 'Ethernet',
     covers: 'EtherNet/IP, Modbus TCP',
     networkFields: [
-      number('vlanId', 'VLAN ID', false),
+      { ...number('vlanId', 'VLAN ID', false), default: 1 },
       text('subnetMask', 'Subnet mask', true, IP_NOTE),
       text('gateway', 'Gateway', false, IP_NOTE),
     ],

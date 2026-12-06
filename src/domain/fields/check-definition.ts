@@ -47,6 +47,11 @@ export function definitionProblems(field: FieldDefinition, parent = '', depth = 
   }
 
   switch (field.type) {
+    case 'number':
+      if (field.default !== undefined && !Number.isFinite(field.default)) {
+        report('a number default must be finite');
+      }
+      break;
     case 'enum':
       if (field.options.length === 0) report('an enum needs at least one option');
       if (field.default !== undefined && !field.options.some((o) => o.value === field.default)) {

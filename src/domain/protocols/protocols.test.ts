@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SimpleFieldDefinition } from '../fields/field-definition.ts';
-import { valueSchemaOf } from '../fields/field-type-registry.ts';
+import { emptyValueOf, valueSchemaOf } from '../fields/field-type-registry.ts';
 import {
   createProtocolRegistry,
   protocolProblems,
@@ -45,6 +45,12 @@ describe('v1 protocols', () => {
   it('say which protocols they cover', () => {
     expect(PROTOCOLS.get('ethernet')?.covers).toContain('Modbus TCP');
     expect(PROTOCOLS.get('serial')?.covers).toContain('Modbus RTU');
+  });
+
+  it('start an Ethernet network on VLAN 1, which users can change', () => {
+    const vlan = PROTOCOLS.get('ethernet')?.networkFields[0];
+    expect(vlan && emptyValueOf(vlan)).toEqual({ value: 1 });
+    expect(vlan && valueSchemaOf(vlan).safeParse({ value: 20 }).success).toBe(true);
   });
 
   it('give unknown IDs no protocol', () => {

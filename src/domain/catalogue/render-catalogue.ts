@@ -29,7 +29,10 @@ function table(header: readonly string[], rows: readonly (readonly string[])[]):
 function details(field: FieldDefinition): string[] {
   switch (field.type) {
     case 'number':
-      return field.unit === undefined ? [] : [`unit ${field.unit}`];
+      return [
+        ...(field.unit === undefined ? [] : [`unit ${field.unit}`]),
+        ...(field.default === undefined ? [] : [`default ${String(field.default)}`]),
+      ];
     case 'enum':
       return [
         `options: ${field.options.map((option) => `${option.value} (${option.label})`).join(', ')}`,
