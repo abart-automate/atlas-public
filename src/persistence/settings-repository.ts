@@ -27,8 +27,9 @@ import {
   type UserAttributes,
 } from '../domain/index.ts';
 import type { AtlasDatabase } from './database.ts';
-import { readableRecord, type RecordSchema } from './stored-records.ts';
-import { putSummaries, type SummaryShape } from './summaries.ts';
+import { derivedTables, refreshSummaries, type DerivedContext } from './derived-stores.ts';
+import type { RecordSchema } from './stored-records.ts';
+import type { SummaryShape } from './summaries.ts';
 
 /** Settings keys, one row each; per-class settings are maps keyed by class ID. */
 export const SETTING_KEYS = {
@@ -218,20 +219,21 @@ export class SettingsRepository {
   }
 
   /**
-   * Rewrites the summary of every live record of `classId`, in every project. A record that
-   * cannot be read keeps the summary it had; reading it reports the problem.
+   * Rewrites the summary of every live record of `classId`, in every project, with their
+   * families' and the roll-ups they count in. A record that cannot be read keeps the summary it
+   * had; reading it reports the problem.
    */
   async rebuildSummaries(classId: string): Promise<void> {
     const db = this.#db;
-    await db.transaction(
-      'rw',
-      [db.records, db.summaries, db.settings, db.userAttributes],
-      async () => {
-        const rows = await db.records.filter((row) => row.classId === classId).toArray();
-        const records = rows.flatMap((row) => readableRecord(this.#schema, row));
-        await putSummaries(db, records, (id) => this.summaryShape(id));
-      },
-    );
+    await db.transaction('rw', derivedTables(db), async () => {
+      const ids = await db.records.filter((row) => row.classId === classId).primaryKeys();
+      await refreshSummaries(this.derivedContext(), ids);
+    });
+  }
+
+  /** What the derived stores are built with: summaries read these settings. */
+  derivedContext(): DerivedContext {
+    return { db: this.#db, schema: this.#schema, shapeOf: (id) => this.summaryShape(id) };
   }
 
   /** The shipped class `classId`; an unknown class is a programming error. */
@@ -252,14 +254,10 @@ export class SettingsRepository {
   /** Runs `change` to the settings of `classId`, then rebuilds its summaries, as one transaction. */
   async #changeClass(classId: string, change: () => Promise<void>): Promise<void> {
     const db = this.#db;
-    await db.transaction(
-      'rw',
-      [db.records, db.summaries, db.settings, db.userAttributes],
-      async () => {
-        await change();
-        await this.rebuildSummaries(classId);
-      },
-    );
+    await db.transaction('rw', derivedTables(db), async () => {
+      await change();
+      await this.rebuildSummaries(classId);
+    });
   }
 
   async #setList(key: string, classId: string, items: readonly string[]): Promise<void> {

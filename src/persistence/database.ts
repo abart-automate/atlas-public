@@ -20,6 +20,12 @@ export interface SummaryRow {
   readonly name: string;
   readonly areaId?: string;
   readonly panelId?: string;
+  /**
+   * The record whose children field holds this one (a Card's Controller). A child sits where its
+   * parent does, and its items count in its parent's completion.
+   */
+  readonly parentId?: string;
+  /** Required items done and in total; a parent's include its children's. */
   readonly completion: Completion;
   /** Key of the record's first photo thumbnail; empty until media arrives (Phase 3). */
   readonly thumbKey?: string;

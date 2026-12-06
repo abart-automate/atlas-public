@@ -8,7 +8,7 @@ import {
 import { testDatabase, testSession } from './__fixtures__/test-database.ts';
 import type { AtlasDatabase } from './database.ts';
 import { RecordRepository } from './record-repository.ts';
-import { putSummaries, summaryRow } from './summaries.ts';
+import { summaryRow } from './summaries.ts';
 
 const text = (id: string, required = false) =>
   ({ id, type: 'text', label: id, required, hidden: false }) as const;
@@ -89,16 +89,6 @@ describe('summaryRow', () => {
       completion: { done: 1, total: 1 },
       columns: { maker: 'Acme' },
     });
-  });
-});
-
-describe('putSummaries', () => {
-  it('writes live records and deletes the summaries of tombstoned ones', async () => {
-    const db = testDatabase();
-    const shape = () => Promise.resolve({ definition: pump, columns: [] });
-    await putSummaries(db, [stored(), stored({ id: 'r2' })], shape);
-    await putSummaries(db, [stored({ id: 'r2', deleted: true })], shape);
-    expect(await db.summaries.toCollection().primaryKeys()).toEqual(['r1']);
   });
 });
 

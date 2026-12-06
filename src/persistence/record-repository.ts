@@ -17,12 +17,12 @@ import {
   type ClassDefinition,
   type RecordIssue,
 } from '../domain/index.ts';
-import type { AtlasDatabase, HistoryRow, RecordRow } from './database.ts';
+import type { AtlasDatabase, HistoryRow, RecordRow, RollupRow } from './database.ts';
 import type { Session } from './session.ts';
 import { SettingsRepository } from './settings-repository.ts';
 import { checkedRecord, migratedRecord, type RecordSchema } from './stored-records.ts';
-import { LinkQueries, putLinks } from './links.ts';
-import { putSummaries } from './summaries.ts';
+import { derivedTables, rebuildProject, rollupOf, writeDerived } from './derived-stores.ts';
+import { LinkQueries } from './links.ts';
 
 export { StoredRecordError } from './stored-records.ts';
 
@@ -152,7 +152,6 @@ export class RecordRepository {
       stamps: Object.fromEntries(filledPaths(definition, recordValues(draft)).map((p) => [p, at])),
       deleted: false,
     };
-    // Roll-ups join this transaction when they arrive (C3).
     await db.transaction('rw', this.#writeTables(), async () => {
       await db.records.add(record);
       await this.#putDerived([record]);
@@ -210,6 +209,19 @@ export class RecordRepository {
       await this.#trimHistory(row.projectId);
       return { ok: true, record, warnings };
     });
+  }
+
+  /**
+   * Record counts per class and completion of a Project (`scopeId` = the project ID), Area or
+   * Panel. Empty when no record is in it.
+   */
+  async rollup(projectId: string, scopeId: string = projectId): Promise<RollupRow> {
+    return rollupOf(this.#context.db, scopeId, projectId);
+  }
+
+  /** Rebuilds the links, summaries and roll-ups of `projectId` from its records (after import). */
+  async rebuildDerived(projectId: string): Promise<void> {
+    await rebuildProject(this.#settings.derivedContext(), projectId);
   }
 
   /**
@@ -271,20 +283,18 @@ export class RecordRepository {
     return this.#migrated(checkedRecord(stored));
   }
 
-  /** Every store a record write touches, with the settings its checks and summaries read. */
+  /** Every store a record write touches: the records, the derived stores and history. */
   #writeTables() {
     const { db } = this.#context;
-    return [db.records, db.summaries, db.links, db.history, db.settings, db.userAttributes];
+    return [...derivedTables(db), db.history];
   }
 
   /**
-   * Writes what is derived from `records`: their summaries and links. Call inside a transaction
-   * over {@link #writeTables}.
+   * Updates what is derived from `records`: links, summaries and roll-ups. Call inside a
+   * transaction over {@link #writeTables}.
    */
   async #putDerived(records: readonly RecordRow[]): Promise<void> {
-    const { db } = this.#context;
-    await putSummaries(db, records, (id) => this.#settings.summaryShape(id));
-    await putLinks(db, this.#context, records);
+    await writeDerived(this.#settings.derivedContext(), records);
   }
 
   /** A project's history, oldest first. Small: it is trimmed to {@link HISTORY_STEPS} steps. */
@@ -329,7 +339,7 @@ export class RecordRepository {
     const stale = checked.filter((row) => this.#migrated(row) !== row);
     if (stale.length === 0) return checked;
     const { db } = this.#context;
-    // Summaries and links were built from the old version, so they are rewritten with the record.
+    // Derived rows were built from the old version, so they are rewritten with the record.
     const saved = await db.transaction('rw', this.#writeTables(), async () => {
       const fresh = await db.records.bulkGet(stale.map((row) => row.id));
       const migrated = fresh.flatMap((row) =>
