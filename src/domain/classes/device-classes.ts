@@ -1,6 +1,6 @@
 /**
  * Device, Controller (a PLC rack) and Card (only inside a Controller). Required defaults and media
- * minimums follow the data model's draft table, to be confirmed at gate G1.
+ * minimums follow the data model's draft table, signed off at gate G1.
  *
  * @packageDocumentation
  */

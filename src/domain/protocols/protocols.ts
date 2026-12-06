@@ -1,6 +1,6 @@
 /**
  * The v1 protocols. Fields marked `*` in the data model are required by default; option lists and
- * number formats it does not give are proposed, for sign-off at gate G1.
+ * number formats it does not give were signed off at gate G1.
  *
  * @packageDocumentation
  */
@@ -12,14 +12,12 @@ import {
 } from '../fields/field-definition.ts';
 import { createProtocolRegistry, type Protocol } from './protocol-registry.ts';
 
-function text(id: string, label: string, required: boolean, proposed?: string): TextField {
-  const field: TextField = { id, type: 'text', label, required, hidden: false };
-  return proposed === undefined ? field : { ...field, proposed };
+function text(id: string, label: string, required: boolean): TextField {
+  return { id, type: 'text', label, required, hidden: false };
 }
 
-function number(id: string, label: string, required: boolean, proposed?: string): NumberField {
-  const field: NumberField = { id, type: 'number', label, required, hidden: false };
-  return proposed === undefined ? field : { ...field, proposed };
+function number(id: string, label: string, required: boolean): NumberField {
+  return { id, type: 'number', label, required, hidden: false };
 }
 
 /** A pick-list whose options are their own labels, such as baud rates. */
@@ -28,9 +26,8 @@ function choice(
   label: string,
   required: boolean,
   values: readonly string[],
-  proposed?: string,
 ): EnumField {
-  const field: EnumField = {
+  return {
     id,
     type: 'enum',
     label,
@@ -38,15 +35,12 @@ function choice(
     hidden: false,
     options: values.map((value) => ({ value, label: value })),
   };
-  return proposed === undefined ? field : { ...field, proposed };
 }
 
 /** Baud rate pick-list; every protocol but Ethernet requires one. */
 function baud(values: readonly string[]): EnumField {
-  return choice('baud', 'Baud rate', true, values, `Options: ${values.join(', ')}`);
+  return choice('baud', 'Baud rate', true, values);
 }
-
-const IP_NOTE = 'Free text; format, duplicate and subnet checks come with Phase 2 validation';
 
 /** The six v1 protocols. Modbus TCP is Ethernet; Modbus RTU is Serial. */
 export const V1_PROTOCOLS: readonly Protocol[] = [
@@ -56,18 +50,16 @@ export const V1_PROTOCOLS: readonly Protocol[] = [
     covers: 'EtherNet/IP, Modbus TCP',
     networkFields: [
       { ...number('vlanId', 'VLAN ID', false), ...VLAN_ID_LIMITS, default: 1 },
-      text('subnetMask', 'Subnet mask', true, IP_NOTE),
-      text('gateway', 'Gateway', false, IP_NOTE),
+      text('subnetMask', 'Subnet mask', true),
+      text('gateway', 'Gateway', false),
     ],
-    portFields: [text('ipAddress', 'IP address', true, IP_NOTE)],
+    portFields: [text('ipAddress', 'IP address', true)],
   },
   {
     id: 'dhPlus',
     label: 'DH+',
     networkFields: [baud(['57.6k', '115.2k', '230.4k'])],
-    portFields: [
-      text('nodeAddress', 'Node address', true, 'Text, so octal addresses keep their form'),
-    ],
+    portFields: [text('nodeAddress', 'Node address', true)],
   },
   {
     id: 'remoteIo',
@@ -82,9 +74,9 @@ export const V1_PROTOCOLS: readonly Protocol[] = [
     covers: 'Modbus RTU',
     networkFields: [
       baud(['1200', '2400', '4800', '9600', '19200', '38400', '57600', '115200']),
-      choice('parity', 'Parity', false, ['None', 'Even', 'Odd'], 'Options: None, Even, Odd'),
-      choice('dataBits', 'Data bits', false, ['7', '8'], 'Options: 7, 8'),
-      choice('stopBits', 'Stop bits', false, ['1', '2'], 'Options: 1, 2'),
+      choice('parity', 'Parity', false, ['None', 'Even', 'Odd']),
+      choice('dataBits', 'Data bits', false, ['7', '8']),
+      choice('stopBits', 'Stop bits', false, ['1', '2']),
     ],
     portFields: [number('nodeAddress', 'Node address', false)],
   },
@@ -94,13 +86,13 @@ export const V1_PROTOCOLS: readonly Protocol[] = [
     networkFields: [
       baud(['9.6k', '19.2k', '45.45k', '93.75k', '187.5k', '500k', '1.5M', '3M', '6M', '12M']),
     ],
-    portFields: [number('address', 'Address', true, 'Range 0–126 is not checked')],
+    portFields: [number('address', 'Address', true)],
   },
   {
     id: 'deviceNet',
     label: 'DeviceNet',
     networkFields: [baud(['125k', '250k', '500k'])],
-    portFields: [number('macId', 'MAC ID', true, 'Range 0–63 is not checked')],
+    portFields: [number('macId', 'MAC ID', true)],
   },
 ];
 

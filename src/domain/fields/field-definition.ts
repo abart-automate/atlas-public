@@ -65,7 +65,7 @@ interface FieldBase<T extends FieldType> {
   readonly help?: string;
   /**
    * What about this field is proposed rather than settled (options, units, type), for the product
-   * owner to confirm at gate G1. Removed once confirmed.
+   * owner to confirm. Removed once confirmed (all were, at gate G1).
    */
   readonly proposed?: string;
   /** When set, the field applies only while the condition is met; otherwise it is neither

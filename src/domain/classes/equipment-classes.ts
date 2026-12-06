@@ -1,6 +1,6 @@
 /**
  * Power, Safety Circuit and Network Switch. Required defaults and media minimums follow the data
- * model's draft table, to be confirmed at gate G1.
+ * model's draft table, signed off at gate G1.
  *
  * @packageDocumentation
  */
@@ -69,7 +69,6 @@ export const safetyCircuitClass: ClassDefinition = defineClass({
       required: true,
       hidden: false,
       help: 'For example Cat 3 / PL d, or SIL 2',
-      proposed: 'Free text, as ratings combine standards (category, PL, SIL)',
     },
     include(mediaSet([])),
   ],

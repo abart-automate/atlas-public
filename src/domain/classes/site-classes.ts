@@ -1,6 +1,6 @@
 /**
  * The site-level classes: Project, Area, Control Panel and Network. Required defaults and media
- * minimums follow the data model's draft table, to be confirmed at gate G1.
+ * minimums follow the data model's draft table, signed off at gate G1.
  *
  * @packageDocumentation
  */
@@ -43,7 +43,6 @@ export const projectClass: ClassDefinition = defineClass({
       required: false,
       hidden: false,
       help: 'Longest edge of stored photos. Leave empty to keep originals.',
-      proposed: 'Cap is the longest edge in pixels',
     },
     include(mediaSet([])),
   ],
@@ -99,7 +98,6 @@ export const panelClass: ClassDefinition = defineClass({
         })),
         required: false,
         hidden: false,
-        proposed: 'Options: NEMA Type 1, 3R, 4, 4X, 12, 13',
       },
       include(productIdentity, ['drawingSet']),
     ]),
@@ -119,15 +117,11 @@ export const panelClass: ClassDefinition = defineClass({
       label: 'FLA',
       required: true,
       help: 'Full-load amps',
-      proposed:
-        "Path nameplate.amperage (the shared field, labelled FLA) for the data model's nameplate.fla",
     },
     ...mediaMinimums('doorsClosed', 'doorsOpen', 'nameplatePhoto', 'interior'),
     nameplatePhoto: {
       required: true,
       minCount: 1,
-      proposed:
-        'ID nameplatePhoto, as the data model names both this slot and the group "nameplate"',
     },
   },
 });

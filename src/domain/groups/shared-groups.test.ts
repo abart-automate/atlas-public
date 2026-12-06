@@ -90,14 +90,10 @@ describe('shared groups', () => {
     expect(paths).toContain('output.voltage');
   });
 
-  it('mark what is proposed rather than settled', () => {
+  it('have nothing left proposed after gate G1', () => {
     const proposed: FieldDefinition[] = [];
     for (const group of ALL)
       walkFields(group.fields, (_path, field) => field.proposed && proposed.push(field));
-    expect(proposed.map((field) => field.id).sort()).toEqual([
-      'circuitProtection',
-      'phase',
-      'switchLinks',
-    ]);
+    expect(proposed).toEqual([]);
   });
 });

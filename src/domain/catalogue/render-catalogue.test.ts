@@ -61,38 +61,48 @@ describe('the shipped catalogue', () => {
     }
   });
 
-  it('starts with every proposed value once, listing each place it appears', () => {
-    const proposed = proposedValues(CLASSES.all, PROTOCOLS.all);
-    const places = proposed.flatMap(({ where }) => where);
-    const list = catalogue.slice(0, catalogue.indexOf('\n## Project\n'));
-    const listRows = list.split('\n').filter((line) => line.startsWith('| `'));
-    expect(listRows).toHaveLength(proposed.length);
-    const check = (where: string, label: string, note: string) => {
-      expect(
-        places.filter((place) => place === where),
-        where,
-      ).toHaveLength(1);
-      const entry = proposed.find((value) => value.where.includes(where));
-      expect(entry).toMatchObject({ label, proposed: note });
-      expect(listRows.filter((row) => row.includes(`\`${where}\``))).toHaveLength(1);
+  it('says nothing is proposed, as every value was signed off at gate G1', () => {
+    expect(proposedValues(CLASSES.all, PROTOCOLS.all)).toEqual([]);
+    expect(catalogue).toContain('## Proposed values\n\nNone: every value is signed off.\n');
+  });
+
+  it('lists a proposed value once, with every place it appears', () => {
+    const note = (proposed: string) =>
+      ({ type: 'text', label: 'Tag', required: false, hidden: false, proposed }) as const;
+    const one = defineClass({
+      id: 'one',
+      label: 'One',
+      version: 1,
+      parts: [
+        { id: 'tag', ...note('Free text') },
+        { id: 'other', ...note('Other note') },
+      ],
+    });
+    const two = defineClass({
+      id: 'two',
+      label: 'Two',
+      version: 1,
+      parts: [{ id: 'tag', ...note('Free text') }],
+    });
+    const protocol = {
+      id: 'fieldbus',
+      label: 'Fieldbus',
+      networkFields: [{ id: 'tag', ...note('Free text') }],
+      portFields: [],
     };
-    for (const definition of CLASSES.all) {
-      walkFields(definition.fields, (path, field) => {
-        if (field.proposed !== undefined)
-          check(`${definition.id}.${path}`, field.label, field.proposed);
-      });
-    }
-    for (const protocol of PROTOCOLS.all) {
-      for (const field of [...protocol.networkFields, ...protocol.portFields]) {
-        if (field.proposed !== undefined) {
-          check(`protocols.${protocol.id}.${field.id}`, field.label, field.proposed);
-        }
-      }
-    }
-    expect(proposed.find((value) => value.label === 'Part number photo')?.where).toEqual([
-      'power.partNumberPhoto',
-      'networkSwitch.partNumberPhoto',
-      'device.partNumberPhoto',
+    expect(proposedValues([one, two], [protocol])).toEqual([
+      {
+        where: ['one.tag', 'two.tag', 'protocols.fieldbus.tag'],
+        label: 'Tag',
+        proposed: 'Free text',
+      },
+      { where: ['one.other'], label: 'Tag', proposed: 'Other note' },
+    ]);
+    const text = renderCatalogue([one, two], [protocol]);
+    const list = text.slice(0, text.indexOf('\n## One\n'));
+    expect(list.split('\n').filter((line) => line.startsWith('| `'))).toEqual([
+      '| `one.tag`, `two.tag`, `protocols.fieldbus.tag` | Tag | Free text |',
+      '| `one.other` | Tag | Other note |',
     ]);
   });
 

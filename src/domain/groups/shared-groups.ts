@@ -3,8 +3,6 @@
  * identical today. Bump a group's version on every change; tests check each change against every
  * class that uses the group.
  *
- * Details the data model does not settle carry a `proposed` note for sign-off at gate G1.
- *
  * @packageDocumentation
  */
 import {
@@ -31,9 +29,8 @@ function text(id: string, label: string, extra: Partial<TextField> = {}): TextFi
   return { id, type: 'text', label, ...optional, ...extra };
 }
 
-function number(id: string, label: string, unit: string, proposed?: string): NumberField {
-  const field: NumberField = { id, type: 'number', label, unit, ...optional };
-  return proposed === undefined ? field : { ...field, proposed };
+function number(id: string, label: string, unit: string): NumberField {
+  return { id, type: 'number', label, unit, ...optional };
 }
 
 function reference(id: string, label: string, target: string, dependsOn?: string): ReferenceField {
@@ -111,7 +108,6 @@ export const electricalRating: SharedGroup = {
       label: 'Phase',
       options: options(['single', 'Single-phase AC'], ['three', 'Three-phase AC'], ['dc', 'DC']),
       ...optional,
-      proposed: 'Options: single-phase AC, three-phase AC, DC',
     },
     number('amperage', 'Amperage', 'A'),
     {
@@ -126,8 +122,6 @@ export const electricalRating: SharedGroup = {
         ['other', 'Other'],
       ),
       ...optional,
-      proposed:
-        'Type: pick-list (circuit breaker, fuse, motor circuit protector, none, other); its rating goes in notes',
     },
   ],
 };
@@ -188,7 +182,6 @@ export const ports: SharedGroup = {
       type: 'derived',
       label: 'Switch links',
       ...optional,
-      proposed: 'Shown as one derived field listing every linked switch port',
     },
   ],
 };

@@ -26,12 +26,10 @@ export function mediaMinimums(...slots: readonly string[]): Record<string, Field
  */
 export const PART_NUMBER_PHOTO = 'partNumberPhoto';
 
-/** Marks the part number photo slot's ID as proposed, and requires one photo. */
+/** Requires one photo in the part number photo slot. */
 export const partNumberPhotoOverride: Record<string, FieldOverride> = {
   [PART_NUMBER_PHOTO]: {
     required: true,
     minCount: 1,
-    proposed:
-      'ID partNumberPhoto, as the data model gives the slot and the part number field one ID',
   },
 };
