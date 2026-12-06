@@ -5,10 +5,13 @@
  * @packageDocumentation
  */
 import {
+  applyFieldChange,
   defaultValues,
+  findField,
   migrateData,
   recordEnvelopeSchema,
   recordValues,
+  USER_DATA,
   validateRecord,
   valueAtPath,
   walkFields,
@@ -125,7 +128,7 @@ export class RecordRepository {
     if (errors.length > 0) return { ok: false, errors, warnings };
 
     const { session, db } = this.#context;
-    if (session.userName === '') throw new Error('Cannot save before the user name is set');
+    this.#requireUserName();
     const at = session.now();
     const record: RecordRow = {
       id: draft.id,
@@ -147,6 +150,64 @@ export class RecordRepository {
       await db.records.add(record);
     });
     return { ok: true, record, warnings };
+  }
+
+  /**
+   * Changes one field of a stored record and commits at once (no Save step). Conditional fields
+   * the change makes apply are filled from their defaults in the same change. The record's
+   * update stamps, the changed paths' stamps and one history step are written in one
+   * transaction. Validation errors block the change; setting the value a field already holds
+   * writes nothing. `value` `undefined` clears the field.
+   */
+  async edit(recordId: string, path: string, value: unknown): Promise<SaveResult> {
+    const { db, session } = this.#context;
+    this.#requireUserName();
+    return db.transaction('rw', db.records, db.history, async (): Promise<SaveResult> => {
+      const stored = await db.records.get(recordId);
+      if (stored === undefined) throw new Error(`No record ${recordId}`);
+      const row = this.#migrated(this.#check(stored));
+      if (row.deleted) throw new Error(`Record ${recordId} is deleted`);
+      const definition = this.#definition(row.classId);
+      const field = findField(definition.fields, path);
+      if (field === undefined || field.type === 'group') {
+        throw new Error(`"${path}" is not a field of ${row.classId}`);
+      }
+      const change = applyFieldChange(definition.fields, recordValues(row), path, value);
+      if (change.changes.length === 0) return { ok: true, record: row, warnings: [] };
+      const { errors, warnings } = validateRecord(definition, { id: row.id, data: change.values });
+      if (errors.length > 0) return { ok: false, errors, warnings };
+
+      const at = session.now();
+      const step = session.newId();
+      const record: RecordRow = {
+        ...row,
+        ...splitValues(change.values),
+        updatedAt: at,
+        updatedBy: session.userName,
+        deviceId: session.deviceId,
+        stamps: { ...row.stamps, ...Object.fromEntries(change.changes.map((c) => [c.path, at])) },
+      };
+      await db.records.put(record);
+      await db.history.bulkAdd(
+        change.changes.map((c) => ({
+          projectId: row.projectId,
+          step,
+          recordId: row.id,
+          fieldPath: c.path,
+          before: c.before,
+          after: c.after,
+          at,
+        })),
+      );
+      return { ok: true, record, warnings };
+    });
+  }
+
+  /** Every write is stamped with the user name, so none happens before first run sets it. */
+  #requireUserName(): void {
+    if (this.#context.session.userName === '') {
+      throw new Error('Cannot save before the user name is set');
+    }
   }
 
   /** The class definition for `classId`; an unknown class is a programming error. */
@@ -213,4 +274,17 @@ function filledPaths(
     if (field.type !== 'group' && valueAtPath(values, path) !== undefined) paths.push(path);
   });
   return paths;
+}
+
+/** Record values (see `recordValues`) split back into core `data` and `userData`. */
+function splitValues(values: Readonly<Record<string, unknown>>): {
+  data: Record<string, unknown>;
+  userData: Record<string, unknown>;
+} {
+  const { [USER_DATA]: user, ...data } = values;
+  const userData =
+    typeof user === 'object' && user !== null && !Array.isArray(user)
+      ? { ...(user as Readonly<Record<string, unknown>>) }
+      : {};
+  return { data, userData };
 }

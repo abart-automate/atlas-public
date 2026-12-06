@@ -59,11 +59,15 @@ export interface RollupRow {
   readonly completion: Completion;
 }
 
-/** One field change, for undo and redo. */
+/**
+ * One path change, for undo and redo. Rows of one user step (a field change and the defaults it
+ * filled, or a whole cascade delete) share a `step` and are undone together.
+ */
 export interface HistoryRow {
   /** Order of the change; given by the database. */
   readonly seq?: number;
   readonly projectId: string;
+  readonly step: string;
   readonly recordId: string;
   readonly fieldPath: string;
   readonly before: unknown;

@@ -235,3 +235,106 @@ describe('RecordRepository drafts and saves', () => {
     expect(await db.records.count()).toBe(1);
   });
 });
+
+describe('RecordRepository edits', () => {
+  const later = '2026-12-06T09:00:00.000Z';
+
+  /** A saved switch box, and a repository whose clock is a day later, run by another user. */
+  async function saved(db: AtlasDatabase = testDatabase()) {
+    const creator = repositoryOn(db);
+    const draft = creator.newDraft('p1', 'switchBox');
+    await creator.save({ ...draft, data: { ...draft.data, name: 'SW-1' } });
+    const editor = repositoryOn(
+      db,
+      testSession({ userName: 'Bo', deviceId: 'device-2', now: () => later }),
+    );
+    return { db, editor, id: draft.id };
+  }
+
+  it('commits one field at once, with update stamps and a history step', async () => {
+    const { db, editor, id } = await saved();
+    const result = await editor.edit(id, 'config.note', 'core');
+    expect(result.ok).toBe(true);
+    const record = await db.records.get(id);
+    expect(record?.data).toEqual({
+      units: 'in',
+      name: 'SW-1',
+      config: { vlan: { value: 1 }, note: 'core' },
+    });
+    expect(record).toMatchObject({
+      createdBy: 'Tester',
+      createdAt: '2026-12-05T10:00:00.000Z',
+      updatedBy: 'Bo',
+      updatedAt: later,
+      deviceId: 'device-2',
+    });
+    expect(record?.stamps['config.note']).toBe(later);
+    expect(record?.stamps['name']).toBe('2026-12-05T10:00:00.000Z');
+    expect(await db.history.toArray()).toEqual([
+      {
+        seq: 1,
+        projectId: 'p1',
+        step: 'id-1',
+        recordId: id,
+        fieldPath: 'config.note',
+        before: undefined,
+        after: 'core',
+        at: later,
+      },
+    ]);
+  });
+
+  it('fills a field the change makes apply, in the same step', async () => {
+    const { db, editor, id } = await saved();
+    await editor.edit(id, 'units', 'mm');
+    expect((await db.records.get(id))?.data['speed']).toEqual({ value: 100 });
+    const history = await db.history.toArray();
+    expect(history.map((h) => [h.step, h.fieldPath, h.after])).toEqual([
+      ['id-1', 'units', 'mm'],
+      ['id-1', 'speed', { value: 100 }],
+    ]);
+    expect((await db.records.get(id))?.stamps['speed']).toBe(later);
+  });
+
+  it('clears a field with undefined', async () => {
+    const { db, editor, id } = await saved();
+    await editor.edit(id, 'name', undefined);
+    expect((await db.records.get(id))?.data).not.toHaveProperty('name');
+    expect((await db.history.toArray())[0]).toMatchObject({ before: 'SW-1', after: undefined });
+  });
+
+  it('writes nothing for the same value, or when validation fails', async () => {
+    const { db, editor, id } = await saved();
+    const before = await db.records.get(id);
+    expect(await editor.edit(id, 'name', 'SW-1')).toEqual({
+      ok: true,
+      record: before,
+      warnings: [],
+    });
+    const failed = await editor.edit(id, 'name', 42);
+    expect(failed.ok ? [] : failed.errors.map((e) => e.path)).toEqual(['name']);
+    expect(await db.records.get(id)).toEqual(before);
+    expect(await db.history.count()).toBe(0);
+  });
+
+  it('migrates an older record as it edits it', async () => {
+    const db = testDatabase();
+    await db.records.add(row({ schemaVersion: 1, data: { title: 'Fan' } }));
+    await repositoryOn(db).edit('w1', 'name', 'Blower');
+    expect(await db.records.get('w1')).toMatchObject({
+      schemaVersion: 2,
+      data: { name: 'Blower' },
+    });
+  });
+
+  it('refuses a missing or deleted record, a path that is not a field, and no user name', async () => {
+    const { db, editor, id } = await saved();
+    await expect(editor.edit('missing', 'name', 'x')).rejects.toThrow('No record missing');
+    await expect(editor.edit(id, 'config', {})).rejects.toThrow('"config" is not a field');
+    await expect(editor.edit(id, 'nope', 1)).rejects.toThrow('"nope" is not a field');
+    const unnamed = repositoryOn(db, testSession({ userName: '' }));
+    await expect(unnamed.edit(id, 'name', 'x')).rejects.toThrow('user name');
+    await db.records.update(id, { deleted: true });
+    await expect(editor.edit(id, 'name', 'x')).rejects.toThrow(`Record ${id} is deleted`);
+  });
+});

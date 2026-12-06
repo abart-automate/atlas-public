@@ -78,8 +78,24 @@ describe('the database', () => {
     expect(await db.links.where('[toRecordId+toPortId]').equals(['d1', 'e1']).count()).toBe(1);
 
     await db.history.bulkAdd([
-      { projectId: 'pr', recordId: 'd1', fieldPath: 'name', before: '', after: 'A', at: 't' },
-      { projectId: 'pr', recordId: 'd1', fieldPath: 'name', before: 'A', after: 'B', at: 't' },
+      {
+        projectId: 'pr',
+        step: 's',
+        recordId: 'd1',
+        fieldPath: 'name',
+        before: '',
+        after: 'A',
+        at: 't',
+      },
+      {
+        projectId: 'pr',
+        step: 's',
+        recordId: 'd1',
+        fieldPath: 'name',
+        before: 'A',
+        after: 'B',
+        at: 't',
+      },
     ]);
     const latest = await db.history
       .where('[projectId+seq]')
