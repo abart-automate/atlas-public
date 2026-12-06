@@ -4,6 +4,7 @@
  *
  * @packageDocumentation
  */
+import type { ClassDefinition } from '../schema/define-class.ts';
 
 /** A record's name, and the Area and Panel it sits in when its class has them. */
 export interface RecordKeys {
@@ -31,4 +32,15 @@ export function recordKeys(values: Readonly<Record<string, unknown>>): RecordKey
 function firstId(value: unknown): string | undefined {
   const first: unknown = Array.isArray(value) ? value[0] : undefined;
   return typeof first === 'string' ? first : undefined;
+}
+
+/**
+ * The field a record of class `definition` nests under another of its class through (an Area's
+ * `parentArea`): its top-level single reference to its own class, if it has one. Roll-ups of a
+ * record include those nested under it.
+ */
+export function nestingField(definition: ClassDefinition): string | undefined {
+  return definition.fields.find(
+    (field) => field.type === 'reference' && !field.multiple && field.target === definition.id,
+  )?.id;
 }

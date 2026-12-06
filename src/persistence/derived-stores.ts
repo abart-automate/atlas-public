@@ -12,6 +12,7 @@
  */
 import Dexie from 'dexie';
 import {
+  nestingField,
   recordKeys,
   recordValues,
   sameValue,
@@ -47,9 +48,35 @@ export async function writeDerived(
 ): Promise<void> {
   const { db, schema } = context;
   const ids = records.map((record) => record.id);
-  const before = await childLinks(db, 'fromRecordId', ids);
+  const classOf = new Map(records.map((record) => [record.id, record.classId]));
+  const before = await db.links.where('fromRecordId').anyOf(ids).toArray();
   await putLinks(db, schema, records);
-  await refreshSummaries(context, [...ids, ...before.map((link) => link.toRecordId)]);
+  const oldChildren = before.filter((link) => link.kind === 'children');
+  // A nesting record (an Area) and its old parent: their roll-ups and their ancestors' change.
+  const nesting = [
+    ...records.filter((r) => nestingOf(schema, r.classId) !== undefined),
+    ...before
+      .filter((link) => isNesting(schema, link, classOf.get(link.fromRecordId)))
+      .map((link) => ({ id: link.toRecordId, projectId: link.projectId })),
+  ].map(({ id, projectId }) => ({ scopeId: id, projectId }));
+  await refreshSummaries(context, [...ids, ...oldChildren.map((link) => link.toRecordId)], nesting);
+}
+
+/** A scope whose roll-up is to be recomputed. */
+interface Scope {
+  readonly scopeId: string;
+  readonly projectId: string;
+}
+
+/** The nesting field of class `classId`, if it has one (see `nestingField`). */
+function nestingOf(schema: RecordSchema, classId: string | undefined): string | undefined {
+  const definition = classId === undefined ? undefined : schema.classes.get(classId);
+  return definition === undefined ? undefined : nestingField(definition);
+}
+
+/** Whether `link`, made by a record of `classId`, nests that record under another. */
+function isNesting(schema: RecordSchema, link: LinkRow, classId: string | undefined): boolean {
+  return link.kind === 'reference' && link.fromPath === nestingOf(schema, classId);
 }
 
 /**
@@ -60,6 +87,7 @@ export async function writeDerived(
 export async function refreshSummaries(
   context: DerivedContext,
   ids: readonly string[],
+  scopes: readonly Scope[] = [],
 ): Promise<void> {
   const { db, schema, shapeOf } = context;
   const { members, links } = await family(db, ids);
@@ -127,7 +155,8 @@ export async function refreshSummaries(
   await db.summaries.bulkPut(written);
   await db.summaries.bulkDelete(dropped);
   await refreshRollups(
-    db,
+    context,
+    scopes,
     [...old.flatMap((s) => (s === undefined ? [] : [s])), ...written],
     [...records.values()],
   );
@@ -270,31 +299,82 @@ export function rollupRow(
   };
 }
 
-/** Recomputes the roll-ups of every scope `summaries` are in, and of the projects of `records`. */
+/**
+ * Recomputes the roll-ups of `extra` scopes, of every scope `summaries` are in, of the projects of
+ * `records`, and of every ancestor of those scopes (an Area's includes its sub-Areas').
+ */
 async function refreshRollups(
-  db: AtlasDatabase,
+  { db, schema }: DerivedContext,
+  extra: readonly Scope[],
   summaries: readonly SummaryRow[],
   records: readonly RecordRow[],
 ): Promise<void> {
-  const scopes = new Map<string, { projectId: string; index?: 'areaId' | 'panelId' }>();
-  for (const { projectId } of [...summaries, ...records]) scopes.set(projectId, { projectId });
-  for (const s of summaries) {
-    if (s.areaId !== undefined) scopes.set(s.areaId, { projectId: s.projectId, index: 'areaId' });
-    if (s.panelId !== undefined)
-      scopes.set(s.panelId, { projectId: s.projectId, index: 'panelId' });
+  const projects = new Set([...summaries, ...records].map((row) => row.projectId));
+  const scopes = new Map(extra.map((scope) => [scope.scopeId, scope.projectId]));
+  for (const { areaId, panelId, projectId } of summaries) {
+    for (const id of [areaId, panelId]) if (id !== undefined) scopes.set(id, projectId);
   }
-  for (const [scopeId, { projectId, index }] of scopes) {
-    const rows =
-      index === undefined
-        ? await projectSummaries(db, projectId).toArray()
-        : await db.summaries
-            .where(index === 'areaId' ? '[projectId+areaId]' : '[projectId+panelId]')
-            .equals([projectId, scopeId])
-            .toArray();
-    const rollup = rollupRow(scopeId, projectId, rows);
-    if (Object.keys(rollup.counts).length === 0) await db.rollups.delete(scopeId);
-    else await db.rollups.put(rollup);
+  for (const [scopeId, projectId] of [...scopes]) {
+    for (const id of await ancestors(db, schema, scopeId)) scopes.set(id, projectId);
   }
+  for (const projectId of projects) {
+    await putRollup(
+      db,
+      rollupRow(projectId, projectId, await projectSummaries(db, projectId).toArray()),
+    );
+  }
+  for (const [scopeId, projectId] of scopes) {
+    const ids = [scopeId, ...(await descendants(db, schema, scopeId))];
+    const rows = new Map<string, SummaryRow>();
+    for (const id of ids) {
+      for (const index of ['[projectId+areaId]', '[projectId+panelId]'] as const) {
+        for (const row of await db.summaries.where(index).equals([projectId, id]).toArray()) {
+          rows.set(row.id, row);
+        }
+      }
+    }
+    await putRollup(db, rollupRow(scopeId, projectId, [...rows.values()]));
+  }
+}
+
+/** Stores `rollup`, or deletes it when its scope holds no record. */
+async function putRollup(db: AtlasDatabase, rollup: RollupRow): Promise<void> {
+  if (Object.keys(rollup.counts).length === 0) await db.rollups.delete(rollup.scopeId);
+  else await db.rollups.put(rollup);
+}
+
+/** The records `id` nests under, nearest first, through nesting fields; stops at a cycle. */
+async function ancestors(db: AtlasDatabase, schema: RecordSchema, id: string): Promise<string[]> {
+  const found: string[] = [];
+  const seen = new Set([id]);
+  let current = id;
+  for (;;) {
+    const classId = (await db.summaries.get(current))?.classId;
+    const links = await db.links.where('fromRecordId').equals(current).toArray();
+    const parent = links.find((link) => isNesting(schema, link, classId))?.toRecordId;
+    if (parent === undefined || seen.has(parent)) return found;
+    found.push(parent);
+    seen.add(parent);
+    current = parent;
+  }
+}
+
+/** Every record nested under `id`, at any depth, through nesting fields; stops at a cycle. */
+async function descendants(db: AtlasDatabase, schema: RecordSchema, id: string): Promise<string[]> {
+  const seen = new Set([id]);
+  let frontier = [id];
+  while (frontier.length > 0) {
+    const links = await db.links.where('toRecordId').anyOf(frontier).toArray();
+    const from = await db.summaries.bulkGet(links.map((link) => link.fromRecordId));
+    frontier = links
+      .filter(
+        (link, i) => isNesting(schema, link, from[i]?.classId) && !seen.has(link.fromRecordId),
+      )
+      .map((link) => link.fromRecordId);
+    for (const child of frontier) seen.add(child);
+  }
+  seen.delete(id);
+  return [...seen];
 }
 
 /** Every summary of `projectId`. */

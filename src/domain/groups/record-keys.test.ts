@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { identity, placement } from './shared-groups.ts';
-import { RECORD_KEY_FIELDS, recordKeys } from './record-keys.ts';
+import { CLASSES } from '../classes/class-registry.ts';
+import { areaClass, panelClass } from '../classes/site-classes.ts';
+import { nestingField, RECORD_KEY_FIELDS, recordKeys } from './record-keys.ts';
 
 describe('recordKeys', () => {
   it('reads the name, Area and Panel of a record', () => {
@@ -22,5 +24,13 @@ describe('recordKeys', () => {
     const placementIds = placement.fields.map((f) => f.id);
     expect(placementIds).toContain(RECORD_KEY_FIELDS.area);
     expect(placementIds).toContain(RECORD_KEY_FIELDS.panel);
+  });
+});
+
+describe('nestingField', () => {
+  it("is a class's single reference to its own class", () => {
+    expect(nestingField(areaClass)).toBe('parentArea');
+    expect(nestingField(panelClass)).toBeUndefined();
+    expect(CLASSES.all.flatMap((c) => nestingField(c) ?? [])).toEqual(['parentArea']);
   });
 });

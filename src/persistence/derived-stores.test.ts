@@ -37,7 +37,14 @@ const slot = defineClass({
   parts: [name, { id: 'maker', type: 'text', label: 'Maker', required: true, hidden: false }],
 });
 const place = (id: string) => defineClass({ id, label: id, version: 1, parts: [name] });
-const classes = createClassRegistry([rack, slot, place('area'), place('panel')]);
+/** Areas nest, as the shipped Area does through `parentArea`. */
+const area = defineClass({
+  id: 'area',
+  label: 'Area',
+  version: 1,
+  parts: [name, { ...reference('area'), id: 'parentArea' }],
+});
+const classes = createClassRegistry([rack, slot, area, place('panel')]);
 
 function repositoryOn(db: AtlasDatabase): RecordRepository {
   return new RecordRepository({ db, session: testSession(), classes, migrations: {} });
@@ -198,6 +205,43 @@ describe('roll-ups and families', () => {
   });
 });
 
+describe('roll-ups of nested Areas', () => {
+  it('include every sub-Area, and follow an Area that moves', async () => {
+    const db = testDatabase();
+    const repository = repositoryOn(db);
+    const plant = await saved(repository, 'area', { name: 'Plant' });
+    const line = await saved(repository, 'area', { name: 'Line', parentArea: [plant] });
+    const cell = await saved(repository, 'area', { name: 'Cell', parentArea: [line] });
+    const other = await saved(repository, 'area', { name: 'Other' });
+    await saved(repository, 'rack', { name: 'R1', area: [cell] });
+    await saved(repository, 'rack', { name: 'R2', area: [line] });
+    const counts = async (scope: string) => (await repository.rollup('p1', scope)).counts;
+    expect(await counts(plant)).toEqual({ rack: 2 });
+    expect(await counts(line)).toEqual({ rack: 2 });
+    expect(await counts(cell)).toEqual({ rack: 1 });
+    expect(await counts('p1')).toEqual({ area: 4, rack: 2 });
+
+    await repository.edit(cell, 'parentArea', [other]);
+    expect(await counts(plant)).toEqual({ rack: 1 });
+    expect(await counts(other)).toEqual({ rack: 1 });
+    await repository.edit(line, 'parentArea', []);
+    expect(await db.rollups.get(plant)).toBeUndefined();
+    expect(await repository.checkDerived('p1')).toEqual([]);
+  });
+
+  it('stop at a cycle of Areas', async () => {
+    const db = testDatabase();
+    const repository = repositoryOn(db);
+    const a = await saved(repository, 'area', { name: 'A' });
+    const b = await saved(repository, 'area', { name: 'B', parentArea: [a] });
+    await repository.edit(a, 'parentArea', [b]);
+    await saved(repository, 'rack', { name: 'R', area: [a] });
+    expect((await repository.rollup('p1', a)).counts).toEqual({ rack: 1 });
+    expect((await repository.rollup('p1', b)).counts).toEqual({ rack: 1 });
+    expect(await repository.checkDerived('p1')).toEqual([]);
+  });
+});
+
 describe('the consistency check', () => {
   it('reports rows that differ from a rebuild, changing nothing unless asked to repair', async () => {
     const db = testDatabase();
@@ -235,14 +279,14 @@ describe('the consistency check', () => {
   const action = fc.oneof(
     fc.record({
       kind: fc.constant('save' as const),
-      classId: fc.constantFrom('rack', 'slot'),
+      classId: fc.constantFrom('rack', 'slot', 'area'),
       name: fc.constantFrom('', 'A', 'B'),
     }),
     fc.record({
       kind: fc.constant('edit' as const),
       target: fc.nat(),
       name: fc.constantFrom('', 'C'),
-      place: fc.constantFrom([], ['a1'], ['a2']),
+      place: fc.nat(),
       panel: fc.constantFrom([], ['pn1']),
       slots: fc.array(fc.nat(), { maxLength: 3 }),
       field: fc.nat(3),
@@ -266,22 +310,32 @@ describe('the consistency check', () => {
           } else if (step.kind === 'edit' && records.length > 0) {
             const target = records[step.target % records.length];
             if (target === undefined) continue;
-            const slotIds = records.filter((r) => r.classId === 'slot').map((r) => r.id);
+            const idsOf = (classId: string) =>
+              records.filter((r) => r.classId === classId).map((r) => r.id);
+            const slotIds = idsOf('slot');
+            const areaIds = idsOf('area');
+            // An index past the end picks no Area.
+            const place = [areaIds[step.place % (areaIds.length + 1)] ?? []].flat();
             const edits: [string, unknown][] =
               target.classId === 'rack'
                 ? [
                     ['name', step.name],
-                    ['area', step.place],
+                    ['area', place],
                     ['panel', step.panel],
                     [
                       'slots',
                       [...new Set(step.slots.flatMap((i) => slotIds[i % slotIds.length] ?? []))],
                     ],
                   ]
-                : [
-                    ['name', step.name],
-                    ['maker', step.name],
-                  ];
+                : target.classId === 'area'
+                  ? [
+                      ['name', step.name],
+                      ['parentArea', place],
+                    ]
+                  : [
+                      ['name', step.name],
+                      ['maker', step.name],
+                    ];
             const [path, value] = edits[step.field % edits.length] ?? ['name', ''];
             await repository.edit(target.id, path, value);
           } else if (step.kind === 'undo') {
@@ -294,7 +348,7 @@ describe('the consistency check', () => {
         }
         expect(await repository.checkDerived('p1')).toEqual([]);
       }),
-      { numRuns: 40 },
+      { numRuns: 60 },
     );
   });
 });
