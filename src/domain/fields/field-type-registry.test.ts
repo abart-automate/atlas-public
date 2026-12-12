@@ -3,6 +3,7 @@ import { FIELD_TYPES, type FieldDefinitionOf, type FieldType } from './field-def
 import {
   emptyValueOf,
   exportField,
+  exportRows,
   FIELD_TYPE_REGISTRY,
   fieldPath,
   handlerOf,
@@ -182,6 +183,74 @@ describe('field-type registry', () => {
       wiring: 1,
     });
     expect(exportField('link', EXAMPLES.derived.field, undefined)).toEqual({});
+  });
+
+  it('exports rows for lists of rows only, an invalid list as none', () => {
+    const lists = FIELD_TYPES.filter((type) => FIELD_TYPE_REGISTRY[type].exportRows !== undefined);
+    expect(lists.sort()).toEqual(['ports', 'switchPorts', 'table']);
+    for (const type of lists) {
+      const example = EXAMPLES[type] as Example<FieldType>;
+      expect(exportRows(example.field, example.complete)).toHaveLength(1);
+      expect(exportRows(example.field, example.invalid)).toEqual([]);
+    }
+    expect(exportRows(EXAMPLES.text.field, 'MCC-1')).toBeUndefined();
+  });
+
+  it('shows linked records by name, and ports by number, when the context knows them', () => {
+    const context = {
+      nameOf: (id: string) => ({ a1: 'Line 1', d1: 'VFD', n1: 'Plant LAN' })[id],
+      portNumberOf: (recordId: string, portId: string) =>
+        recordId === 'd1' && portId === 'p1' ? 'X1' : undefined,
+    };
+    const many = { ...EXAMPLES.reference.field, multiple: true };
+    expect(exportField('area', many, ['a1', 'gone'], context)).toEqual({ area: 'Line 1;gone' });
+    expect(exportRows(EXAMPLES.table.field, EXAMPLES.table.complete, context)).toEqual([
+      { terminal: 'X1:1', gauge: 14, 'gauge.unit': null },
+    ]);
+    expect(
+      exportRows(
+        EXAMPLES.ports.field,
+        [
+          {
+            id: 'p1',
+            number: '1',
+            networkId: 'n1',
+            params: {
+              ipAddress: '10.0.0.5',
+              speed: { value: 100, unit: 'Mb/s' },
+              rate: { value: 9 },
+            },
+          },
+          { id: 'p2', number: '2', networkId: '', params: {} },
+        ],
+        context,
+      ),
+    ).toEqual([
+      {
+        number: '1',
+        network: 'Plant LAN',
+        'params.ipAddress': '10.0.0.5',
+        'params.rate': 9,
+        'params.speed': 100,
+        'params.speed.unit': 'Mb/s',
+      },
+      { number: '2', network: null },
+    ]);
+    expect(
+      exportRows(
+        EXAMPLES.switchPorts.field,
+        [
+          ...EXAMPLES.switchPorts.complete,
+          { id: 's2', number: '2', link: { recordId: 'x', portId: 'y' } },
+          { id: 's3', number: '3' },
+        ],
+        context,
+      ),
+    ).toEqual([
+      { number: '1', vlanId: 10, 'link.record': 'VFD', 'link.port': 'X1' },
+      { number: '2', vlanId: null, 'link.record': 'x', 'link.port': 'y' },
+      { number: '3', vlanId: null, 'link.record': null, 'link.port': null },
+    ]);
   });
 
   it('lets a multiple reference hold many records', () => {

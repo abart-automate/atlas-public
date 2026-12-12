@@ -34,6 +34,17 @@ export interface ValidationContext {
 }
 
 /**
+ * What an export needs beyond the values: names for record IDs, so links read as names. Without
+ * a member, the stored ID is shown.
+ */
+export interface ExportContext extends ValidationContext {
+  /** The name of record `id`, or `undefined` when it is not known. */
+  readonly nameOf?: (id: string) => string | undefined;
+  /** The number of port `portId` of record `recordId`, or `undefined` when it is not known. */
+  readonly portNumberOf?: (recordId: string, portId: string) => string | undefined;
+}
+
+/**
  * The rules for one field type. Methods (not function properties) on purpose: their parameters
  * are bivariant, so a handler for one type can be called through the registry with any field.
  */
@@ -56,7 +67,17 @@ export interface FieldTypeHandler<T extends FieldType> {
     path: string,
     field: FieldDefinitionOf<T>,
     value: FieldValue<T> | undefined,
+    context: ExportContext,
   ): ExportCells;
+  /**
+   * For a list of rows (tables, ports), one export row per item, for the list's own sheet. Item
+   * columns may depend on the data (port parameters follow each network's protocol).
+   */
+  exportRows?(
+    field: FieldDefinitionOf<T>,
+    value: FieldValue<T>,
+    context: ExportContext,
+  ): readonly ExportCells[];
   /** Whether the field counts toward completion at all. Only `derived` does not. */
   readonly counted: boolean;
 }
@@ -101,6 +122,19 @@ const anySimpleValue: z.ZodType<SimpleValue> = z.union([z.string(), numberValue,
 /** One column per item count: lists export their size; their rows go on their own sheets. */
 function countCell(path: string, value: readonly unknown[] | undefined): ExportCells {
   return { [path]: value?.length ?? null };
+}
+
+/** Record `id` as the export shows it: its name when known, else the ID. */
+function nameIn(context: ExportContext, id: string): string {
+  return context.nameOf?.(id) ?? id;
+}
+
+/** A port parameter's cells: a number's value and unit in two columns. */
+function paramCells(path: string, value: SimpleValue): ExportCells {
+  if (typeof value !== 'object') return { [path]: value };
+  return value.unit === undefined
+    ? { [path]: value.value }
+    : { [path]: value.value, [`${path}.unit`]: value.unit };
 }
 
 /** One column holding the value itself. */
@@ -170,7 +204,9 @@ const reference: FieldTypeHandler<'reference'> = {
   valueSchema: (field) => (field.multiple ? idList : idList.refine((ids) => ids.length <= 1)),
   isComplete: (value, field) => value.length >= needed(field),
   emptyValue: () => [],
-  exportCells: (path, _field, value) => ({ [path]: value === undefined ? null : value.join(';') }),
+  exportCells: (path, _field, value, context) => ({
+    [path]: value === undefined ? null : value.map((id) => nameIn(context, id)).join(';'),
+  }),
   counted: true,
 };
 
@@ -219,6 +255,14 @@ const table: FieldTypeHandler<'table'> = {
   isComplete: (value, field) => value.length >= needed(field),
   emptyValue: () => [],
   exportCells: (path, _field, value) => countCell(path, value),
+  exportRows: (field, value, context) =>
+    value.map(
+      (row) =>
+        Object.assign(
+          {},
+          ...field.columns.map((column) => exportField(column.id, column, row[column.id], context)),
+        ) as ExportCells,
+    ),
   counted: true,
 };
 
@@ -273,6 +317,19 @@ const ports: FieldTypeHandler<'ports'> = {
     value.filter((port) => port.networkId !== '').length >= needed(field),
   emptyValue: () => [],
   exportCells: (path, _field, value) => countCell(path, value),
+  exportRows: (_field, value, context) =>
+    value.map(
+      (port) =>
+        Object.assign(
+          {
+            number: port.number,
+            network: port.networkId === '' ? null : nameIn(context, port.networkId),
+          },
+          ...Object.keys(port.params)
+            .sort()
+            .map((key) => paramCells(`params.${key}`, port.params[key] as SimpleValue)),
+        ) as ExportCells,
+    ),
   counted: true,
 };
 
@@ -294,6 +351,16 @@ const switchPorts: FieldTypeHandler<'switchPorts'> = {
   isComplete: (value, field) => value.length >= needed(field),
   emptyValue: () => [],
   exportCells: (path, _field, value) => countCell(path, value),
+  exportRows: (_field, value, context) =>
+    value.map((port) => ({
+      number: port.number,
+      vlanId: port.vlanId ?? null,
+      'link.record': port.link === undefined ? null : nameIn(context, port.link.recordId),
+      'link.port':
+        port.link === undefined
+          ? null
+          : (context.portNumberOf?.(port.link.recordId, port.link.portId) ?? port.link.portId),
+    })),
   counted: true,
 };
 
@@ -343,11 +410,11 @@ const group: FieldTypeHandler<'group'> = {
         isFieldComplete(child, value[child.id], context),
     ),
   emptyValue: (field) => defaultValues(field.fields),
-  exportCells: (path, field, value) =>
+  exportCells: (path, field, value, context) =>
     Object.assign(
       {},
       ...field.fields.map((child) =>
-        exportField(fieldPath(path, child.id), child, value?.[child.id]),
+        exportField(fieldPath(path, child.id), child, value?.[child.id], context),
       ),
     ) as ExportCells,
   counted: true,
@@ -413,9 +480,26 @@ export function exportField(
   path: string,
   field: FieldDefinition,
   value: unknown,
-  context: ValidationContext = {},
+  context: ExportContext = {},
 ): ExportCells {
   const handler = handlerOf(field);
   const parsed = handler.valueSchema(field, context).safeParse(value);
-  return handler.exportCells(path, field, parsed.success ? parsed.data : undefined);
+  return handler.exportCells(path, field, parsed.success ? parsed.data : undefined, context);
+}
+
+/**
+ * The export rows of a list field (table, ports, switch ports), one per item, or `undefined` for
+ * a field that is not a list of rows. An invalid value exports no rows.
+ */
+export function exportRows(
+  field: FieldDefinition,
+  value: unknown,
+  context: ExportContext = {},
+): readonly ExportCells[] | undefined {
+  const handler = handlerOf(field);
+  if (handler.exportRows === undefined) return undefined;
+  const parsed = handler.valueSchema(field, context).safeParse(value);
+  return parsed.success && parsed.data !== undefined
+    ? handler.exportRows(field, parsed.data, context)
+    : [];
 }

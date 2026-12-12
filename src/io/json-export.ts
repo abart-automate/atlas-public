@@ -42,7 +42,7 @@ export interface JsonExportFile {
 }
 
 /** The scope of `snapshot`: the project, or the Area it was read for. */
-function scopeOf(snapshot: ExportSnapshot, areaId: string | undefined): ExportScope {
+export function scopeOf(snapshot: ExportSnapshot, areaId: string | undefined): ExportScope {
   if (areaId === undefined) return { kind: 'project' };
   const area = snapshot.records.find((record) => record.id === areaId);
   const areaName = area === undefined ? '' : recordKeys(recordValues(area)).name;
@@ -107,7 +107,11 @@ function slug(text: string, fallback: string): string {
  * the Area's name after the project's for an Area export. `extension` is everything after the
  * stamp, so ZIP parts can add their part number.
  */
-export function exportFileName(manifest: Manifest, at: Date, extension: string): string {
+export function exportFileName(
+  manifest: Pick<Manifest, 'project' | 'scope'>,
+  at: Date,
+  extension: string,
+): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp =
     `${String(at.getFullYear())}${pad(at.getMonth() + 1)}${pad(at.getDate())}-` +

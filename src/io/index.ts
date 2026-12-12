@@ -13,3 +13,4 @@ export * from './read-import.ts';
 export * from './migrate-import.ts';
 export * from './dry-run.ts';
 export * from './apply-import.ts';
+export * from './xlsx-report.ts';
