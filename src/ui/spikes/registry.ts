@@ -62,4 +62,11 @@ export const SPIKES: readonly SpikeDefinition[] = [
       'Create, edit, undo and delete on real IndexedDB; relaunch offline; check it survived.',
     Page: lazy(() => import('./persistence-check-page.tsx')),
   },
+  {
+    name: 'media',
+    title: 'Media (Phase 3 check)',
+    summary:
+      'Import photos, video and audio through the real pipeline; originals kept byte for byte.',
+    Page: lazy(() => import('./media-check-page.tsx')),
+  },
 ];
