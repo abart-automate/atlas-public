@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 import {
+  naturalSortKey,
   recordCompletion,
   recordKeys,
   recordValues,
@@ -61,6 +62,7 @@ export function summaryRow(
     projectId: record.projectId,
     classId: record.classId,
     name,
+    sortKey: naturalSortKey(name),
     ...(areaId === undefined ? {} : { areaId }),
     ...(panelId === undefined ? {} : { panelId }),
     ...(parent === undefined ? {} : { parentId: parent.id }),

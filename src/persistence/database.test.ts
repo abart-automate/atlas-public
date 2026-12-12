@@ -27,7 +27,13 @@ describe('the database', () => {
       records: ['id', 'projectId', '[projectId+classId]'],
       rollups: ['scopeId', 'projectId'],
       settings: ['key'],
-      summaries: ['id', '[projectId+classId]', '[projectId+areaId]', '[projectId+panelId]'],
+      summaries: [
+        'id',
+        '[projectId+classId]',
+        '[projectId+areaId]',
+        '[projectId+panelId]',
+        '[projectId+classId+sortKey]',
+      ],
       userAttributes: ['classId'],
     });
     expect(db.verno).toBe(DATABASE_VERSIONS.at(-1)?.version);

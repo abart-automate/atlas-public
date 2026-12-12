@@ -20,6 +20,8 @@ export interface SummaryRow {
   readonly projectId: string;
   readonly classId: string;
   readonly name: string;
+  /** The name's natural sort key (see `naturalSortKey`): lists page through it in order. */
+  readonly sortKey: string;
   readonly areaId?: string;
   readonly panelId?: string;
   /**
@@ -121,7 +123,8 @@ export interface DatabaseVersion {
  * Indexes serve the Phase 2 queries: records and summaries by project and class, summaries by
  * Area and Panel for filters, links by either end (references and the switch port picker),
  * roll-ups by project, and history in order per project and by record. Version 2 adds media
- * items by project, by record and by record slot, and blobs by key.
+ * items by project, by record and by record slot, and blobs by key. Version 3 adds summaries in
+ * natural name order per class, for list pages.
  */
 export const DATABASE_VERSIONS: readonly DatabaseVersion[] = [
   {
@@ -142,6 +145,23 @@ export const DATABASE_VERSIONS: readonly DatabaseVersion[] = [
     stores: {
       records: 'id, projectId, [projectId+classId]',
       summaries: 'id, [projectId+classId], [projectId+areaId], [projectId+panelId]',
+      links: 'id, projectId, fromRecordId, toRecordId, [toRecordId+toPortId]',
+      rollups: 'scopeId, projectId',
+      history: '++seq, [projectId+seq], recordId',
+      settings: 'key',
+      userAttributes: 'classId',
+      media: 'id, projectId, recordId, [recordId+slotPath]',
+      blobs: 'key',
+    },
+  },
+  {
+    // Lists in natural name order, a page at a time (DECISIONS › List sort). The upgrade fills
+    // in each summary's sort key.
+    version: 3,
+    stores: {
+      records: 'id, projectId, [projectId+classId]',
+      summaries:
+        'id, [projectId+classId], [projectId+areaId], [projectId+panelId], [projectId+classId+sortKey]',
       links: 'id, projectId, fromRecordId, toRecordId, [toRecordId+toPortId]',
       rollups: 'scopeId, projectId',
       history: '++seq, [projectId+seq], recordId',

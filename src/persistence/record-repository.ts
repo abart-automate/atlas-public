@@ -4,6 +4,7 @@
  *
  * @packageDocumentation
  */
+import Dexie from 'dexie';
 import {
   applyFieldChange,
   defaultValues,
@@ -29,6 +30,7 @@ import type {
   MediaRow,
   RecordRow,
   RollupRow,
+  SummaryRow,
 } from './database.ts';
 import { MediaRepository, touchedMedia } from './media-repository.ts';
 import type { Session } from './session.ts';
@@ -466,6 +468,23 @@ export class RecordRepository {
       if (changed.length > 0) await this.#writeStep(row.projectId, changed, changes, at);
       return { ok: true, changed, warnings };
     });
+  }
+
+  /**
+   * One page of the live records of `classId` in `projectId`, as summaries in natural name order
+   * (DECISIONS › List sort): one indexed query, never whole records.
+   */
+  async summaryPage(
+    projectId: string,
+    classId: string,
+    { offset = 0, limit = 50 }: { readonly offset?: number; readonly limit?: number } = {},
+  ): Promise<SummaryRow[]> {
+    return this.#context.db.summaries
+      .where('[projectId+classId+sortKey]')
+      .between([projectId, classId, Dexie.minKey], [projectId, classId, Dexie.maxKey])
+      .offset(offset)
+      .limit(limit)
+      .toArray();
   }
 
   /**

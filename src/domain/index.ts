@@ -39,3 +39,4 @@ export * from './record-envelope.ts';
 export * from './media/media-item.ts';
 export * from './media/media-slots.ts';
 export * from './media/exif.ts';
+export * from './text/natural-sort.ts';

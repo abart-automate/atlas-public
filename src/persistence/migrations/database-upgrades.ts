@@ -7,9 +7,20 @@
  * @packageDocumentation
  */
 import type { Transaction } from 'dexie';
+import { naturalSortKey } from '../../domain/index.ts';
 
 /** Rewrites stored rows for one database version. Runs inside Dexie's upgrade transaction. */
 export type DatabaseUpgrade = (transaction: Transaction) => Promise<void>;
 
-/** Database version → its upgrade. Version 1 is the first, so there are none yet. */
-export const DATABASE_UPGRADES: Readonly<Record<number, DatabaseUpgrade>> = {};
+/** Database version → its upgrade. */
+export const DATABASE_UPGRADES: Readonly<Record<number, DatabaseUpgrade>> = {
+  /** Version 3: every summary gets its name's natural sort key, for list pages. */
+  3: async (transaction) => {
+    await transaction
+      .table('summaries')
+      .toCollection()
+      .modify((row: { name?: unknown; sortKey?: string }) => {
+        row.sortKey = naturalSortKey(typeof row.name === 'string' ? row.name : '');
+      });
+  },
+};
