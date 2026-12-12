@@ -122,13 +122,18 @@ export async function entryText(blob: Blob, entry: ZipEntry): Promise<string> {
   return new TextDecoder().decode(await (await entryBlob(blob, entry)).arrayBuffer());
 }
 
+/** Bytes read at a time when checking a file's CRC-32. */
+const CRC_READ_BYTES = 4 * 1024 * 1024;
+
 /** The CRC-32 of `content`, read piece by piece. */
 export async function blobCrc32(content: Blob): Promise<number> {
   const crc = new Crc32();
-  const reader = content.stream().getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return crc.value();
-    crc.update(value);
+  // Read in slices, not with stream(): an entry is a slice of a part that may be pieced together
+  // from blobs stored in IndexedDB, and slices read with arrayBuffer() are what the rest of this
+  // reader already relies on.
+  for (let start = 0; start < content.size; start += CRC_READ_BYTES) {
+    const end = Math.min(content.size, start + CRC_READ_BYTES);
+    crc.update(new Uint8Array(await content.slice(start, end).arrayBuffer()));
   }
+  return crc.value();
 }

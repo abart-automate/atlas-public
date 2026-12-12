@@ -5,6 +5,8 @@
  * never touched. Each step is timed; file contents are made from a fixed pattern, so the check
  * can tell a right file from a wrong one with nothing kept aside.
  *
+ * `onStage` reports each import stage as it ends, so a run that stalls shows where.
+ *
  * @packageDocumentation
  */
 import { CLASSES, MIGRATIONS, type RecordEnvelope } from '../../domain/index.ts';
@@ -239,6 +241,7 @@ export async function importCheck(
   repository: RecordRepository,
   exported: ZipExport,
   onProgress?: ImportProgress,
+  onStage?: (stage: 'read' | 'dry run' | 'apply', ms: number) => void,
 ): Promise<ImportCheck> {
   const schema = { classes: CLASSES, migrations: MIGRATIONS };
   let started = performance.now();
@@ -248,6 +251,7 @@ export async function importCheck(
   );
   if (!read.ok) throw new Error(read.problems.map((problem) => problem.message).join('; '));
   const readMs = since(started);
+  onStage?.('read', readMs);
   started = performance.now();
   const migrated = migrateImport(read.value.data, schema);
   if (!migrated.ok) {
@@ -255,6 +259,7 @@ export async function importCheck(
   }
   const run = await dryRun(db, schema, { ...read.value, data: migrated.data });
   const dryRunMs = since(started);
+  onStage?.('dry run', dryRunMs);
   const problems = [
     ...run.problems,
     ...run.errors.map((error) => `${error.recordId} ${error.path}: ${error.message}`),
@@ -262,10 +267,12 @@ export async function importCheck(
   if (!run.ready) throw new Error(`Dry run not ready: ${problems.join('; ') || 'ties to choose'}`);
   started = performance.now();
   await applyImport(repository, run);
+  const applyMs = since(started);
+  onStage?.('apply', applyMs);
   return {
     readMs,
     dryRunMs,
-    applyMs: since(started),
+    applyMs,
     newRecords: run.records.filter((diff) => diff.kind === 'new').length,
     mediaAdded: run.media.added,
     problems,

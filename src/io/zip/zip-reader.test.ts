@@ -18,6 +18,12 @@ async function exported(): Promise<Blob> {
 }
 
 describe('zip reader', () => {
+  it('checks a file larger than one read piece by piece, and an empty one', async () => {
+    const bytes = new Uint8Array(9 * 1024 * 1024 + 7).map((_, index) => (index * 31) % 251);
+    expect(await blobCrc32(new Blob([bytes]))).toBe(crc32(bytes));
+    expect(await blobCrc32(new Blob([]))).toBe(crc32(new Uint8Array(0)));
+  });
+
   it('lists and reads what the export writes, stored entries as slices', async () => {
     const zip = await exported();
     const entries = await zipEntries(zip);

@@ -128,11 +128,32 @@ export default function ExportCheckPage() {
         add({ action: 'clear', ms: Math.round(performance.now() - clearStarted) });
 
         step = 'import';
-        const imported = await importCheck(db, repository, exported, (progress) => {
-          setStatus(
-            `Reading parts: ${String(toMB(progress.bytes))} of ${String(toMB(progress.total))} MB…`,
-          );
-        });
+        setStatus('Reading parts…');
+        let quarter = 0;
+        const importStarted = performance.now();
+        const imported = await importCheck(
+          db,
+          repository,
+          exported,
+          (progress) => {
+            const reached = Math.floor((4 * progress.bytes) / Math.max(1, progress.total));
+            if (reached > quarter) {
+              quarter = reached;
+              add({
+                action: `import read ${String(25 * reached)}%`,
+                mb: toMB(progress.bytes),
+                ms: Math.round(performance.now() - importStarted),
+              });
+            }
+            setStatus(
+              `Reading parts: ${String(toMB(progress.bytes))} of ${String(toMB(progress.total))} MB…`,
+            );
+          },
+          (stage, ms) => {
+            add({ action: `import ${stage} done`, ms });
+            setStatus(stage === 'read' ? 'Dry run…' : stage === 'dry run' ? 'Applying…' : '');
+          },
+        );
         add({
           action: 'import',
           newRecords: imported.newRecords,
@@ -220,6 +241,7 @@ export default function ExportCheckPage() {
       <ResultsPanel
         spike="export"
         rows={rows}
+        extra={{ running: busy, currentStep: status }}
         onClear={() => {
           setRows([]);
           log.clear();
