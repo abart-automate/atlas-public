@@ -8,3 +8,5 @@ export * from './json-export.ts';
 export * from './zip/crc32.ts';
 export * from './zip/split-zip.ts';
 export * from './zip-export.ts';
+export * from './zip/zip-reader.ts';
+export * from './read-import.ts';

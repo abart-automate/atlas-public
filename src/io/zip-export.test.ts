@@ -1,92 +1,21 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { CLASSES, type MediaItem, type RecordEnvelope } from '../domain/index.ts';
-import type { ExportSnapshot } from '../persistence/export-snapshot.ts';
+import {
+  sampleItem,
+  sampleReadBlob,
+  sampleSnapshot,
+  SAMPLE_DETAILS,
+  SAMPLE_MEDIA,
+} from './__fixtures__/sample-export.ts';
 import { parseExportData, parseManifest, type ExportData } from './format/export-format.ts';
 import { sha256Hex } from './json-export.ts';
 import { zipExport, type PhotoReducer, type ZipExport } from './zip-export.ts';
 
-const AT = '2026-12-12T10:00:00.000Z';
-
-function project(cap?: number): RecordEnvelope {
-  return {
-    id: 'p1',
-    projectId: 'p1',
-    classId: 'project',
-    schemaVersion: 1,
-    data: { name: 'Plant', ...(cap === undefined ? {} : { resolutionCap: { value: cap } }) },
-    userData: {},
-    createdAt: AT,
-    createdBy: 'Ann',
-    updatedAt: AT,
-    updatedBy: 'Ann',
-    deviceId: 'device-0',
-    stamps: {},
-    deleted: false,
-  };
-}
-
-function item(id: string, overrides: Partial<MediaItem> = {}): MediaItem {
-  return {
-    id,
-    projectId: 'p1',
-    recordId: 'p1',
-    slotPath: 'photos',
-    kind: 'image',
-    mime: 'image/heic',
-    fileName: `IMG_${id}.HEIC`,
-    bytes: 4000,
-    width: 3024,
-    height: 4032,
-    orientation: 6,
-    capturedAt: AT,
-    capturedBy: 'Ann',
-    caption: '',
-    blobKey: `blob-${id}`,
-    thumbKey: `thumb-${id}`,
-    createdAt: AT,
-    updatedAt: AT,
-    updatedBy: 'Ann',
-    deviceId: 'device-0',
-    stamps: {},
-    deleted: false,
-    ...overrides,
-  };
-}
-
-const media = [
-  item('big'),
-  item('small', { width: 1000, height: 800, mime: 'image/jpeg', fileName: 'IMG_small.jpg' }),
-  item('clip', { kind: 'video', mime: 'video/mp4', fileName: 'VID.mp4', bytes: 9000 }),
-  item('gone', { deleted: true }),
-];
-
-function snapshot(cap?: number): ExportSnapshot {
-  return {
-    project: project(cap),
-    records: [project(cap)],
-    media,
-    userAttributes: {},
-    classVersions: Object.fromEntries(CLASSES.all.map((c) => [c.id, c.version])),
-    unreadable: [],
-  };
-}
-
-const blobs = new Map<string, Blob>(
-  media.flatMap((m) => [
-    [m.blobKey, new Blob([new Uint8Array(m.bytes).fill(1)])],
-    [m.thumbKey ?? '', new Blob([new Uint8Array(50).fill(2)])],
-  ]),
-);
-const readBlob = (key: string) => Promise.resolve(blobs.get(key));
-
-const details = {
-  exportId: 'e1',
-  appVersion: '0.0.0',
-  exportedAt: '2026-12-12T14:05:00.000Z',
-  exportedBy: 'Ann',
-  deviceId: 'device-0',
-};
+const media = SAMPLE_MEDIA;
+const snapshot = sampleSnapshot;
+const readBlob = sampleReadBlob;
+const details = SAMPLE_DETAILS;
+const item = sampleItem;
 
 /** Shrinks to `edge`, as the canvas would; records each edge asked for. */
 function fakeReducer(asked: number[]): PhotoReducer {
@@ -120,7 +49,7 @@ describe('zipExport', () => {
     const result = await zipExport({ snapshot: snapshot(), details, readBlob });
     expect(result.manifest).toMatchObject({
       media: 'originals',
-      counts: { records: 1, mediaItems: 4, mediaFiles: 6 },
+      counts: { records: 2, mediaItems: 4, mediaFiles: 6 },
     });
     expect(result.parts.map((part) => part.fileName)).toEqual([
       'Plant-20261212-' + hhmm() + '.atlas.zip',
