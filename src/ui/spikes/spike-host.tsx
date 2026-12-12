@@ -10,6 +10,7 @@ import {
   IonToolbar,
 } from '@ionic/react';
 import { Suspense } from 'react';
+import { UpdateToast } from '../update-toast.tsx';
 import { SPIKES } from './registry.ts';
 import { spikeHref } from './spike-route.ts';
 import './spikes.css';
@@ -22,7 +23,8 @@ export interface SpikeHostProps {
 
 /**
  * Renders a device spike, or the list of spikes, in place of the app shell. Spikes are test
- * pages for real phones; the app does not link to them.
+ * pages for real phones; the app does not link to them. The update toast is shown here too, so a
+ * phone opened straight on a spike still offers a newly deployed version.
  */
 export function SpikeHost({ name }: SpikeHostProps) {
   const spike = SPIKES.find((candidate) => candidate.name === name);
@@ -65,6 +67,7 @@ export function SpikeHost({ name }: SpikeHostProps) {
           )}
         </IonContent>
       </div>
+      <UpdateToast />
     </IonApp>
   );
 }
