@@ -2,7 +2,12 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { FieldDefinition } from '../fields/field-definition.ts';
 import { deviceClass } from '../classes/device-classes.ts';
-import { mediaItemIssues, mediaItemSchema, type MediaItem } from './media-item.ts';
+import {
+  mediaItemIssues,
+  mediaItemSchema,
+  mediaSizeWarnings,
+  type MediaItem,
+} from './media-item.ts';
 
 const valid: MediaItem = {
   id: '0193a5b2-7c00-7000-8000-000000000010',
@@ -117,5 +122,17 @@ describe('mediaItemIssues', () => {
     ).toEqual([
       { path: 'shots', message: 'Kind image does not match the file type application/pdf' },
     ]);
+  });
+});
+
+describe('mediaSizeWarnings', () => {
+  const video = { slotPath: 'otherMedia', kind: 'video' as const };
+  it('warns past 50 MB and more strongly past 100 MB, for video only', () => {
+    expect(mediaSizeWarnings({ ...video, bytes: 50_000_000 })).toEqual([]);
+    expect(mediaSizeWarnings({ ...video, bytes: 50_000_001 })).toEqual([
+      { path: 'otherMedia', message: 'Video is over 50 MB' },
+    ]);
+    expect(mediaSizeWarnings({ ...video, bytes: 100_000_001 })[0]?.message).toContain('100 MB');
+    expect(mediaSizeWarnings({ ...video, kind: 'image', bytes: 900_000_000 })).toEqual([]);
   });
 });

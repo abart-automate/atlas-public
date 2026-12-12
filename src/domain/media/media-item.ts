@@ -87,3 +87,27 @@ export function mediaItemIssues(
   }
   return [];
 }
+
+/** A video past this size gets a warning (DECISIONS › Video; to be confirmed by spike C4). */
+export const VIDEO_WARNING_BYTES = 50_000_000;
+
+/** The recommended largest video clip; past it the warning is stronger, never a block. */
+export const VIDEO_LIMIT_BYTES = 100_000_000;
+
+/**
+ * Size warnings for a media item, checked after capture: a video over 50 MB, more strongly over
+ * the recommended 100 MB. Never errors: the clip is already saved.
+ */
+export function mediaSizeWarnings(
+  item: Pick<MediaItem, 'slotPath' | 'kind' | 'bytes'>,
+): RecordIssue[] {
+  if (item.kind !== 'video') return [];
+  const path = item.slotPath;
+  if (item.bytes > VIDEO_LIMIT_BYTES) {
+    return [
+      { path, message: 'Video is over the recommended 100 MB; a shorter clip exports more easily' },
+    ];
+  }
+  if (item.bytes > VIDEO_WARNING_BYTES) return [{ path, message: 'Video is over 50 MB' }];
+  return [];
+}

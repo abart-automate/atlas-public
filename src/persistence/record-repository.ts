@@ -30,7 +30,7 @@ import type {
   RecordRow,
   RollupRow,
 } from './database.ts';
-import { MediaRepository } from './media-repository.ts';
+import { MediaRepository, touchedMedia } from './media-repository.ts';
 import type { Session } from './session.ts';
 import { SettingsRepository } from './settings-repository.ts';
 import { checkedRecord, migratedRecord, type RecordSchema } from './stored-records.ts';
@@ -141,7 +141,26 @@ export interface MediaEdit {
   readonly recordId: string;
   readonly path: string;
   readonly value: (values: Readonly<Record<string, unknown>>) => unknown;
-  readonly media: (row: RecordRow, definition: ClassDefinition) => MediaWrite | RecordIssue[];
+  readonly media: (
+    row: RecordRow,
+    definition: ClassDefinition,
+  ) => MediaWrite | RecordIssue[] | Promise<MediaWrite | RecordIssue[]>;
+}
+
+/**
+ * A change to media items alone (such as a caption), written as one undo step of `projectId`.
+ * Built inside the step's transaction, so it must not await anything but this database.
+ */
+export type MediaStep = () => Promise<{
+  readonly projectId: string;
+  readonly media: readonly MediaRow[];
+  readonly changes: readonly StepChange[];
+}>;
+
+/** What the record repository lends the media repository: its two kinds of write. */
+export interface MediaWriter {
+  readonly edit: (edit: MediaEdit) => Promise<SaveResult>;
+  readonly step: (step: MediaStep) => Promise<void>;
 }
 
 /**
@@ -169,7 +188,10 @@ export class RecordRepository {
       settings: this.#settings,
       networks: this.#networks,
     });
-    this.#media = new MediaRepository(context, (edit) => this.#edit(edit));
+    this.#media = new MediaRepository(context, {
+      edit: (edit) => this.#edit(edit),
+      step: (step) => this.#mediaStep(step),
+    });
   }
 
   /** Media items: add photos, video and audio to a record's media slots (save-per-shot). */
@@ -308,7 +330,7 @@ export class RecordRepository {
       const values = recordValues(row);
       const change = applyFieldChange(definition.fields, values, path, edit.value(values));
       if (change.changes.length === 0) return { ok: true, record: row, warnings: [] };
-      const media = edit.media(row, definition);
+      const media = await edit.media(row, definition);
       const checked = await this.#checks.values(definition, row.id, change.values);
       const errors = [
         ...(Array.isArray(media) ? media : []),
@@ -336,6 +358,18 @@ export class RecordRepository {
         at,
       );
       return { ok: true, record, warnings };
+    });
+  }
+
+  /** Writes a media-only change (see {@link MediaStep}) as one undo step, in one transaction. */
+  async #mediaStep(step: MediaStep): Promise<void> {
+    const { db, session } = this.#context;
+    this.#requireUserName();
+    await db.transaction('rw', this.#writeTables(), async () => {
+      const { projectId, media, changes } = await step();
+      if (changes.length === 0) return;
+      await db.media.bulkPut([...media]);
+      await this.#writeStep(projectId, [], changes, session.now());
     });
   }
 
@@ -445,7 +479,8 @@ export class RecordRepository {
 
   /**
    * Undoes the project's newest step that is not undone: every path in it goes back to its value
-   * before, newest first. Returns the records changed; none when there is nothing to undo.
+   * before, newest first. Returns the records changed (for a media-only step such as a caption,
+   * the records whose media changed); none when there is nothing to undo.
    */
   async undo(projectId: string): Promise<RecordRow[]> {
     return this.#replay(projectId, 'undo');
@@ -489,7 +524,12 @@ export class RecordRepository {
       await db.records.bulkPut(records);
       await this.#putDerived(records);
       await db.history.bulkPut(stepRows.map((r) => ({ ...r, undone: direction === 'undo' })));
-      return records;
+      // A media-only step (a caption) changes no record; its records are reported as affected.
+      const owners = [...new Set([...media.values()].map((item) => item.recordId))].filter(
+        (id) => !changed.has(id),
+      );
+      const affected = await Promise.all(owners.map((id) => this.#stored(id)));
+      return [...records, ...affected];
     });
   }
 
@@ -532,13 +572,7 @@ export class RecordRepository {
     const { db, session } = this.#context;
     const current = media.get(entry.recordId) ?? (await db.media.get(entry.recordId));
     if (current === undefined) throw new Error(`No media item ${entry.recordId}`);
-    const touched: MediaRow = {
-      ...current,
-      updatedAt: at,
-      updatedBy: session.userName,
-      deviceId: session.deviceId,
-      stamps: { ...current.stamps, [entry.fieldPath]: at },
-    };
+    const touched = touchedMedia(current, session, at, entry.fieldPath);
     if (entry.fieldPath === TOMBSTONE_PATH) return { ...touched, deleted: value === true };
     if (entry.fieldPath === 'caption') return { ...touched, caption: String(value) };
     throw new Error(`Media items have no path ${entry.fieldPath}`);

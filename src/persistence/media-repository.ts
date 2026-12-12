@@ -13,13 +13,17 @@ import {
   mediaItemIssues,
   mediaItemSchema,
   mediaKindOf,
+  mediaSizeWarnings,
   slotIds,
   TOMBSTONE_PATH,
   withMediaAdded,
+  withMediaMoved,
+  withMediaRemoved,
   type RecordIssue,
 } from '../domain/index.ts';
 import type { MediaRow } from './database.ts';
-import type { MediaEdit, RepositoryContext, SaveResult } from './record-repository.ts';
+import type { Session } from './session.ts';
+import type { MediaWriter, RepositoryContext, SaveResult } from './record-repository.ts';
 
 /** One file to add, with what was learned about it before saving. */
 export interface MediaInput {
@@ -60,12 +64,12 @@ export type MediaAddResult =
  */
 export class MediaRepository {
   readonly #context: RepositoryContext;
-  readonly #edit: (edit: MediaEdit) => Promise<SaveResult>;
+  readonly #writer: MediaWriter;
 
-  /** Made by the record repository, which passes its media-carrying field change. */
-  constructor(context: RepositoryContext, edit: (edit: MediaEdit) => Promise<SaveResult>) {
+  /** Made by the record repository, which lends its media-carrying writes. */
+  constructor(context: RepositoryContext, writer: MediaWriter) {
     this.#context = context;
-    this.#edit = edit;
+    this.#writer = writer;
   }
 
   /**
@@ -81,7 +85,7 @@ export class MediaRepository {
     const mime = input.mime ?? input.file.type;
     let item: MediaRow | undefined;
 
-    const result = await this.#edit({
+    const result = await this.#writer.edit({
       recordId,
       path: slotPath,
       value: (values) => withMediaAdded(slotIds(values, slotPath), [id]),
@@ -138,7 +142,71 @@ export class MediaRepository {
     });
     if (!result.ok) return result;
     if (item === undefined) throw new Error('The slot already listed the new item');
-    return { ok: true, item, record: result.record, warnings: result.warnings };
+    const warnings = [...mediaSizeWarnings(item), ...result.warnings];
+    return { ok: true, item, record: result.record, warnings };
+  }
+
+  /**
+   * Takes media item `id` off its slot and tombstones it, in one undo step. Its blobs stay, so
+   * undo restores it; they go only with merge-safe compaction (DECISIONS › Removing media).
+   */
+  async remove(id: string): Promise<SaveResult> {
+    const { session } = this.#context;
+    const item = await this.#live(id);
+    return this.#writer.edit({
+      recordId: item.recordId,
+      path: item.slotPath,
+      value: (values) => withMediaRemoved(slotIds(values, item.slotPath), id),
+      media: async () => {
+        const current = await this.#live(id);
+        const at = session.now();
+        return {
+          media: [{ ...touchedMedia(current, session, at, TOMBSTONE_PATH), deleted: true }],
+          blobs: [],
+          changes: [
+            { store: 'media', recordId: id, path: TOMBSTONE_PATH, before: false, after: true },
+          ],
+        };
+      },
+    });
+  }
+
+  /** Moves media item `id` to position `to` in its slot (clamped), as one undo step. */
+  async move(id: string, to: number): Promise<SaveResult> {
+    const item = await this.#live(id);
+    return this.#writer.edit({
+      recordId: item.recordId,
+      path: item.slotPath,
+      value: (values) => withMediaMoved(slotIds(values, item.slotPath), id, to),
+      media: () => ({ media: [], blobs: [], changes: [] }),
+    });
+  }
+
+  /** Sets media item `id`'s caption, stamped for merge, as one undo step. The same text writes nothing. */
+  async caption(id: string, caption: string): Promise<MediaRow> {
+    const { session } = this.#context;
+    let saved = await this.#live(id);
+    await this.#writer.step(async () => {
+      const current = await this.#live(id);
+      saved = current;
+      if (current.caption === caption)
+        return { projectId: current.projectId, media: [], changes: [] };
+      saved = { ...touchedMedia(current, session, session.now(), 'caption'), caption };
+      return {
+        projectId: current.projectId,
+        media: [saved],
+        changes: [
+          {
+            store: 'media',
+            recordId: id,
+            path: 'caption',
+            before: current.caption,
+            after: caption,
+          },
+        ],
+      };
+    });
+    return saved;
   }
 
   /** The live media items in record `recordId`'s slot at `slotPath`, in the slot's order. */
@@ -160,6 +228,25 @@ export class MediaRepository {
   async blob(key: string): Promise<Blob | undefined> {
     return (await this.#context.db.blobs.get(key))?.blob;
   }
+
+  /** Media item `id`; an error when it is missing or removed. */
+  async #live(id: string): Promise<MediaRow> {
+    const item = await this.#context.db.media.get(id);
+    if (item === undefined) throw new Error(`No media item ${id}`);
+    if (item.deleted) throw new Error(`Media item ${id} is removed`);
+    return item;
+  }
+}
+
+/** `item` with its update stamps, by `session`, and the stamp of `path` set to `at`. */
+export function touchedMedia(item: MediaRow, session: Session, at: string, path: string): MediaRow {
+  return {
+    ...item,
+    updatedAt: at,
+    updatedBy: session.userName,
+    deviceId: session.deviceId,
+    stamps: { ...item.stamps, [path]: at },
+  };
 }
 
 /** The optional facts of `input` that are known, so absent ones stay absent (not undefined). */

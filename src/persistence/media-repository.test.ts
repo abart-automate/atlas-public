@@ -229,3 +229,92 @@ describe('undo and redo of an add', () => {
     ]);
   });
 });
+
+/** A record with three photos in `front`, added in order a, b, c. */
+async function withThree() {
+  const context = await setup();
+  const ids: string[] = [];
+  for (const fileName of ['a.jpg', 'b.jpg', 'c.jpg']) {
+    const added = await context.repository.media.add(context.id, 'front', photo([1], { fileName }));
+    if (!added.ok) throw new Error('add');
+    ids.push(added.item.id);
+  }
+  const names = async () =>
+    (await context.repository.media.inSlot(context.id, 'front')).map((m) => m.fileName);
+  return { ...context, ids, names };
+}
+
+describe('remove, move and caption', () => {
+  it('remove unlists and tombstones the item, keeping its blob; undo brings it back', async () => {
+    const { db, repository, ids, names } = await withThree();
+    const [, b = ''] = ids;
+    const removed = await repository.media.remove(b);
+    expect(removed.ok).toBe(true);
+    expect(await names()).toEqual(['a.jpg', 'c.jpg']);
+    const item = await repository.media.get(b);
+    expect(item?.deleted).toBe(true);
+    expect(item?.stamps['deleted']).toBeDefined();
+    expect(await db.blobs.count()).toBe(6);
+    await expect(repository.media.remove(b)).rejects.toThrow('removed');
+    await expect(repository.media.remove('nope')).rejects.toThrow('No media item');
+
+    await repository.undo('p1');
+    expect(await names()).toEqual(['a.jpg', 'b.jpg', 'c.jpg']);
+    expect((await repository.media.get(b))?.deleted).toBe(false);
+    expect(await repository.checkDerived('p1')).toEqual([]);
+  });
+
+  it('remove of the last required photo lowers completion', async () => {
+    const { db, repository, id } = await setup();
+    const added = await repository.media.add(id, 'front', photo([1]));
+    if (!added.ok) throw new Error('add');
+    const full = (await db.summaries.get(id))?.completion.done ?? 0;
+    await repository.media.remove(added.item.id);
+    expect((await db.summaries.get(id))?.completion.done).toBe(full - 1);
+  });
+
+  it('move reorders the slot as one undoable step', async () => {
+    const { repository, ids, names } = await withThree();
+    const [a = '', , c = ''] = ids;
+    await repository.media.move(c, 0);
+    expect(await names()).toEqual(['c.jpg', 'a.jpg', 'b.jpg']);
+    await repository.media.move(a, 99);
+    expect(await names()).toEqual(['c.jpg', 'b.jpg', 'a.jpg']);
+    await repository.undo('p1');
+    expect(await names()).toEqual(['c.jpg', 'a.jpg', 'b.jpg']);
+    const same = await repository.media.move(c, 0);
+    expect(same.ok).toBe(true);
+  });
+
+  it('caption is stamped, undoable on its own, and reports the record it belongs to', async () => {
+    const { db, repository, id, ids } = await withThree();
+    const [a = ''] = ids;
+    const history = await db.history.count();
+    const captioned = await repository.media.caption(a, 'Left door, inside');
+    expect(captioned.caption).toBe('Left door, inside');
+    expect(captioned.stamps['caption']).toBeDefined();
+    expect((await repository.media.get(a))?.caption).toBe('Left door, inside');
+    expect(await db.history.count()).toBe(history + 1);
+
+    const unchanged = await repository.media.caption(a, 'Left door, inside');
+    expect(unchanged.caption).toBe('Left door, inside');
+    expect(await db.history.count()).toBe(history + 1);
+
+    expect((await repository.undo('p1')).map((r) => r.id)).toEqual([id]);
+    expect((await repository.media.get(a))?.caption).toBe('');
+    await repository.redo('p1');
+    expect((await repository.media.get(a))?.caption).toBe('Left door, inside');
+  });
+
+  it('warns about large videos after saving them', async () => {
+    const { repository, id } = await setup();
+    const big = new Blob([new Uint8Array(50_000_001)], { type: 'video/mp4' });
+    const result = await repository.media.add(id, 'otherMedia', {
+      file: big,
+      fileName: 'walk.mp4',
+    });
+    expect(result.ok && result.warnings).toEqual([
+      { path: 'otherMedia', message: 'Video is over 50 MB' },
+    ]);
+  });
+});
