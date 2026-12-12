@@ -59,21 +59,6 @@ export function MediaScaleSection({ onRow }: MediaScaleSectionProps) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
 
-  useEffect(() => {
-    scaleSeeded()
-      .then((devices) => {
-        setSeeded(devices);
-        // Already seeded on an earlier visit: show the list's first page straight away.
-        if (devices === SCALE_DEVICES) void showTop();
-      })
-      .catch(() => {
-        setSeeded(0);
-      });
-    return () => {
-      list.current?.close();
-    };
-  }, []);
-
   /** Loads the next page, unless one is loading or the list is complete. */
   const loadMore = async () => {
     const open = list.current;
@@ -133,6 +118,23 @@ export function MediaScaleSection({ onRow }: MediaScaleSectionProps) {
     list.current = openScaleList();
     await loadMore();
   };
+
+  useEffect(() => {
+    scaleSeeded()
+      .then((devices) => {
+        setSeeded(devices);
+        // Already seeded on an earlier visit: show the list's first page straight away.
+        if (devices === SCALE_DEVICES) void showTop();
+      })
+      .catch(() => {
+        setSeeded(0);
+      });
+    return () => {
+      list.current?.close();
+    };
+    // Once, on opening: the functions it calls read only refs and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const closeList = () => {
     list.current?.close();
