@@ -22,7 +22,15 @@ import {
   type RecordIssue,
   type RecordValidation,
 } from '../domain/index.ts';
-import type { AtlasDatabase, HistoryRow, RecordRow, RollupRow } from './database.ts';
+import type {
+  AtlasDatabase,
+  BlobRow,
+  HistoryRow,
+  MediaRow,
+  RecordRow,
+  RollupRow,
+} from './database.ts';
+import { MediaRepository } from './media-repository.ts';
 import type { Session } from './session.ts';
 import { SettingsRepository } from './settings-repository.ts';
 import { checkedRecord, migratedRecord, type RecordSchema } from './stored-records.ts';
@@ -104,12 +112,36 @@ export type ReassignResult =
       readonly warnings: readonly RecordIssue[];
     };
 
-/** One path change of an undo step. */
-interface PathChange {
+/** One path change of an undo step: of a record, or of a media item when `store` is `media`. */
+export interface StepChange {
+  readonly store?: 'media';
   readonly recordId: string;
   readonly path: string;
   readonly before: unknown;
   readonly after: unknown;
+}
+
+/**
+ * Media rows, blobs and media changes written in the same transaction and undo step as a record
+ * field change (see {@link MediaRepository}).
+ */
+export interface MediaWrite {
+  readonly media: readonly MediaRow[];
+  readonly blobs: readonly BlobRow[];
+  readonly changes: readonly StepChange[];
+}
+
+/**
+ * A record field change that also writes media: given the stored record and its effective
+ * definition, the new field value from the current values, and the media writes or the errors
+ * that refuse the change. Runs inside the change's transaction, so it must not await anything
+ * but this database.
+ */
+export interface MediaEdit {
+  readonly recordId: string;
+  readonly path: string;
+  readonly value: (values: Readonly<Record<string, unknown>>) => unknown;
+  readonly media: (row: RecordRow, definition: ClassDefinition) => MediaWrite | RecordIssue[];
 }
 
 /**
@@ -122,6 +154,7 @@ export class RecordRepository {
   readonly #links: LinkQueries;
   readonly #networks: NetworkQueries;
   readonly #checks: RecordChecks;
+  readonly #media: MediaRepository;
 
   constructor(context: RepositoryContext) {
     this.#context = context;
@@ -136,6 +169,12 @@ export class RecordRepository {
       settings: this.#settings,
       networks: this.#networks,
     });
+    this.#media = new MediaRepository(context, (edit) => this.#edit(edit));
+  }
+
+  /** Media items: add photos, video and audio to a record's media slots (save-per-shot). */
+  get media(): MediaRepository {
+    return this.#media;
   }
 
   /**
@@ -247,7 +286,16 @@ export class RecordRepository {
    * writes nothing. `value` `undefined` clears the field.
    */
   async edit(recordId: string, path: string, value: unknown): Promise<SaveResult> {
+    return this.#edit({ recordId, path, value: () => value, media: () => NO_MEDIA });
+  }
+
+  /**
+   * One field change, as {@link edit} describes, with the media writes `edit.media` asks for in
+   * the same transaction and undo step. A change that leaves the field as it was writes nothing.
+   */
+  async #edit(edit: MediaEdit): Promise<SaveResult> {
     const { db, session } = this.#context;
+    const { recordId, path } = edit;
     this.#requireUserName();
     return db.transaction('rw', this.#writeTables(), async (): Promise<SaveResult> => {
       const row = await this.#stored(recordId);
@@ -257,15 +305,18 @@ export class RecordRepository {
       if (field === undefined || field.type === 'group') {
         throw new Error(`"${path}" is not a field of ${row.classId}`);
       }
-      const change = applyFieldChange(definition.fields, recordValues(row), path, value);
+      const values = recordValues(row);
+      const change = applyFieldChange(definition.fields, values, path, edit.value(values));
       if (change.changes.length === 0) return { ok: true, record: row, warnings: [] };
+      const media = edit.media(row, definition);
       const checked = await this.#checks.values(definition, row.id, change.values);
       const errors = [
-        ...fixedFieldIssues(definition, recordValues(row), change.values),
+        ...(Array.isArray(media) ? media : []),
+        ...fixedFieldIssues(definition, values, change.values),
         ...checked.errors,
       ];
       const { warnings } = checked;
-      if (errors.length > 0) return { ok: false, errors, warnings };
+      if (errors.length > 0 || Array.isArray(media)) return { ok: false, errors, warnings };
 
       const at = session.now();
       const record: RecordRow = {
@@ -276,10 +327,12 @@ export class RecordRepository {
         ),
         ...splitValues(change.values),
       };
+      await db.media.bulkPut([...media.media]);
+      await db.blobs.bulkPut([...media.blobs]);
       await this.#writeStep(
         row.projectId,
         [record],
-        change.changes.map((c) => ({ ...c, recordId: row.id })),
+        [...media.changes, ...change.changes.map((c) => ({ ...c, recordId: row.id }))],
         at,
       );
       return { ok: true, record, warnings };
@@ -309,7 +362,7 @@ export class RecordRepository {
       }
       const at = session.now();
       const records = new Map<string, RecordRow>();
-      const changes: PathChange[] = [];
+      const changes: StepChange[] = [];
       for (const { id } of preview.deleted) {
         await this.#change(records, changes, id, TOMBSTONE_PATH, () => true, at);
       }
@@ -348,7 +401,7 @@ export class RecordRepository {
       const { referencedBy } = await this.#links.references(recordId);
       const at = session.now();
       const records = new Map<string, RecordRow>();
-      const changes: PathChange[] = [];
+      const changes: StepChange[] = [];
       const blocking = referencedBy.filter((ref) => ref.blocksDelete);
       await this.#rewrite(records, changes, blocking, toRecordId, at);
       const changed = [...records.values()];
@@ -422,11 +475,17 @@ export class RecordRepository {
       const ordered = direction === 'undo' ? [...stepRows].reverse() : stepRows;
       const at = session.now();
       const changed = new Map<string, RecordRow>();
+      const media = new Map<string, MediaRow>();
       for (const entry of ordered) {
         const value = direction === 'undo' ? entry.before : entry.after;
-        await this.#change(changed, [], entry.recordId, entry.fieldPath, () => value, at);
+        if (entry.store === 'media') {
+          media.set(entry.recordId, await this.#mediaChange(media, entry, value, at));
+        } else {
+          await this.#change(changed, [], entry.recordId, entry.fieldPath, () => value, at);
+        }
       }
       const records = [...changed.values()];
+      await db.media.bulkPut([...media.values()]);
       await db.records.bulkPut(records);
       await this.#putDerived(records);
       await db.history.bulkPut(stepRows.map((r) => ({ ...r, undone: direction === 'undo' })));
@@ -441,7 +500,7 @@ export class RecordRepository {
    */
   async #change(
     records: Map<string, RecordRow>,
-    changes: PathChange[],
+    changes: StepChange[],
     recordId: string,
     path: string,
     after: (values: Readonly<Record<string, unknown>>) => unknown,
@@ -460,10 +519,35 @@ export class RecordRepository {
     records.set(recordId, { ...touched, ...splitValues(withValueAt(values, path, value)) });
   }
 
+  /**
+   * Media item `entry.recordId` (from `media`, else stored) with `entry.fieldPath` (its tombstone
+   * or caption) set to `value` and stamped `at`.
+   */
+  async #mediaChange(
+    media: ReadonlyMap<string, MediaRow>,
+    entry: HistoryRow,
+    value: unknown,
+    at: string,
+  ): Promise<MediaRow> {
+    const { db, session } = this.#context;
+    const current = media.get(entry.recordId) ?? (await db.media.get(entry.recordId));
+    if (current === undefined) throw new Error(`No media item ${entry.recordId}`);
+    const touched: MediaRow = {
+      ...current,
+      updatedAt: at,
+      updatedBy: session.userName,
+      deviceId: session.deviceId,
+      stamps: { ...current.stamps, [entry.fieldPath]: at },
+    };
+    if (entry.fieldPath === TOMBSTONE_PATH) return { ...touched, deleted: value === true };
+    if (entry.fieldPath === 'caption') return { ...touched, caption: String(value) };
+    throw new Error(`Media items have no path ${entry.fieldPath}`);
+  }
+
   /** Moves each of `links` to `to`, or clears it (see `rewriteLink`), through {@link #change}. */
   async #rewrite(
     records: Map<string, RecordRow>,
-    changes: PathChange[],
+    changes: StepChange[],
     links: readonly Reference[],
     to: string | undefined,
     at: string,
@@ -494,7 +578,7 @@ export class RecordRepository {
   async #writeStep(
     projectId: string,
     records: readonly RecordRow[],
-    changes: readonly PathChange[],
+    changes: readonly StepChange[],
     at: string,
   ): Promise<void> {
     const { db, session } = this.#context;
@@ -506,6 +590,7 @@ export class RecordRepository {
       changes.map((c) => ({
         projectId,
         step,
+        ...(c.store === undefined ? {} : { store: c.store }),
         recordId: c.recordId,
         fieldPath: c.path,
         before: c.before,
@@ -523,10 +608,10 @@ export class RecordRepository {
     return this.#migrated(checkedRecord(stored));
   }
 
-  /** Every store a record write touches: the records, the derived stores and history. */
+  /** Every store a record write touches: records, derived stores, history, media and blobs. */
   #writeTables() {
     const { db } = this.#context;
-    return [...derivedTables(db), db.history];
+    return [...derivedTables(db), db.history, db.media, db.blobs];
   }
 
   /**
@@ -597,6 +682,9 @@ export class RecordRepository {
     return migratedRecord(this.#context, row);
   }
 }
+
+/** The media writes of a change that has none. */
+const NO_MEDIA: MediaWrite = { media: [], blobs: [], changes: [] };
 
 /** The path of every field (not group) of `definition` that holds a value in `values`. */
 function filledPaths(

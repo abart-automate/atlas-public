@@ -1,0 +1,173 @@
+/**
+ * The media repository: photos, video and audio in records' media slots. Each file is saved the
+ * moment it arrives (DECISIONS › Saving), in its own transaction: its original blob, its
+ * thumbnail, its media item row and its slot's new ID list, as one undo step. A crash mid-batch
+ * loses at most the file in flight.
+ *
+ * Making the thumbnail, reading EXIF and probing size or duration take browser work that cannot
+ * run inside an IndexedDB transaction, so they happen first and arrive here as {@link MediaInput}.
+ *
+ * @packageDocumentation
+ */
+import {
+  mediaItemIssues,
+  mediaItemSchema,
+  mediaKindOf,
+  slotIds,
+  TOMBSTONE_PATH,
+  withMediaAdded,
+  type RecordIssue,
+} from '../domain/index.ts';
+import type { MediaRow } from './database.ts';
+import type { MediaEdit, RepositoryContext, SaveResult } from './record-repository.ts';
+
+/** One file to add, with what was learned about it before saving. */
+export interface MediaInput {
+  /** The original file, stored byte for byte. */
+  readonly file: Blob;
+  /** The file's own name (from import or capture). */
+  readonly fileName: string;
+  /** Its MIME type; `file.type` when not given. */
+  readonly mime?: string;
+  /** The thumbnail, when one could be made (none for audio). */
+  readonly thumbnail?: Blob;
+  readonly width?: number;
+  readonly height?: number;
+  readonly durationSec?: number;
+  readonly orientation?: number;
+  /** When it was taken (from EXIF); the save time when not known. */
+  readonly capturedAt?: string;
+}
+
+/** The outcome of adding a file: the new item and record, or why it was refused. */
+export type MediaAddResult =
+  | {
+      readonly ok: true;
+      readonly item: MediaRow;
+      readonly record: Extract<SaveResult, { ok: true }>['record'];
+      readonly warnings: readonly RecordIssue[];
+    }
+  | {
+      readonly ok: false;
+      readonly errors: readonly RecordIssue[];
+      readonly warnings: readonly RecordIssue[];
+    };
+
+/**
+ * Adds media to records' slots. Get it from `RecordRepository.media`: it writes through the
+ * record repository's field change, so history, stamps, validation, completion and derived
+ * stores follow as for any edit.
+ */
+export class MediaRepository {
+  readonly #context: RepositoryContext;
+  readonly #edit: (edit: MediaEdit) => Promise<SaveResult>;
+
+  /** Made by the record repository, which passes its media-carrying field change. */
+  constructor(context: RepositoryContext, edit: (edit: MediaEdit) => Promise<SaveResult>) {
+    this.#context = context;
+    this.#edit = edit;
+  }
+
+  /**
+   * Saves `input` into the media slot at `slotPath` of record `recordId`, appended to the slot's
+   * list, in one transaction and one undo step. Undo unlists and tombstones the item (its blobs
+   * stay, so redo restores it). Refused when the slot does not accept the file's type.
+   */
+  async add(recordId: string, slotPath: string, input: MediaInput): Promise<MediaAddResult> {
+    const { session } = this.#context;
+    const id = session.newId();
+    const blobKey = session.newId();
+    const thumbKey = input.thumbnail === undefined ? undefined : session.newId();
+    const mime = input.mime ?? input.file.type;
+    let item: MediaRow | undefined;
+
+    const result = await this.#edit({
+      recordId,
+      path: slotPath,
+      value: (values) => withMediaAdded(slotIds(values, slotPath), [id]),
+      media: (row, definition) => {
+        const kind = mediaKindOf(mime);
+        if (kind === undefined) {
+          return [{ path: slotPath, message: `Not a photo, video or audio file (${mime})` }];
+        }
+        const issues = mediaItemIssues(definition.fields, { slotPath, kind, mime });
+        if (issues.length > 0) return issues;
+        const at = session.now();
+        const parsed = mediaItemSchema.safeParse({
+          id,
+          projectId: row.projectId,
+          recordId,
+          slotPath,
+          kind,
+          mime,
+          fileName: input.fileName,
+          bytes: input.file.size,
+          ...optionalFacts(input),
+          capturedAt: input.capturedAt ?? at,
+          capturedBy: session.userName,
+          caption: '',
+          blobKey,
+          ...(thumbKey === undefined ? {} : { thumbKey }),
+          createdAt: at,
+          updatedAt: at,
+          updatedBy: session.userName,
+          deviceId: session.deviceId,
+          stamps: {},
+          deleted: false,
+        });
+        if (!parsed.success) {
+          return parsed.error.issues.map((issue) => ({
+            path: slotPath,
+            message: `${issue.path.join('.')}: ${issue.message}`,
+          }));
+        }
+        item = parsed.data;
+        return {
+          media: [item],
+          blobs: [
+            { key: blobKey, blob: input.file },
+            ...(thumbKey === undefined || input.thumbnail === undefined
+              ? []
+              : [{ key: thumbKey, blob: input.thumbnail }]),
+          ],
+          changes: [
+            { store: 'media', recordId: id, path: TOMBSTONE_PATH, before: true, after: false },
+          ],
+        };
+      },
+    });
+    if (!result.ok) return result;
+    if (item === undefined) throw new Error('The slot already listed the new item');
+    return { ok: true, item, record: result.record, warnings: result.warnings };
+  }
+
+  /** The live media items in record `recordId`'s slot at `slotPath`, in the slot's order. */
+  async inSlot(recordId: string, slotPath: string): Promise<MediaRow[]> {
+    const { db } = this.#context;
+    const record = await db.records.get(recordId);
+    if (record === undefined) return [];
+    const ids = slotIds(record.data, slotPath);
+    const rows = await db.media.bulkGet(ids);
+    return rows.filter((row): row is MediaRow => row !== undefined && !row.deleted);
+  }
+
+  /** Media item `id`, tombstoned or not, or `undefined`. */
+  async get(id: string): Promise<MediaRow | undefined> {
+    return this.#context.db.media.get(id);
+  }
+
+  /** The stored file (original or thumbnail) with key `key`, or `undefined`. */
+  async blob(key: string): Promise<Blob | undefined> {
+    return (await this.#context.db.blobs.get(key))?.blob;
+  }
+}
+
+/** The optional facts of `input` that are known, so absent ones stay absent (not undefined). */
+function optionalFacts(input: MediaInput): Partial<MediaRow> {
+  const facts: Partial<Record<'width' | 'height' | 'durationSec' | 'orientation', number>> = {};
+  if (input.width !== undefined) facts.width = input.width;
+  if (input.height !== undefined) facts.height = input.height;
+  if (input.durationSec !== undefined) facts.durationSec = input.durationSec;
+  if (input.orientation !== undefined) facts.orientation = input.orientation;
+  return facts;
+}

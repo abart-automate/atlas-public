@@ -73,6 +73,9 @@ export interface HistoryRow {
   readonly seq?: number;
   readonly projectId: string;
   readonly step: string;
+  /** `media` when the change is to a media item (its tombstone or caption); absent for records. */
+  readonly store?: 'media';
+  /** The record's ID, or the media item's when `store` is `media`. */
   readonly recordId: string;
   readonly fieldPath: string;
   readonly before: unknown;
