@@ -75,4 +75,10 @@ export const SPIKES: readonly SpikeDefinition[] = [
     summary: 'Record video in the app at a chosen size and bit rate, or import a Camera app clip.',
     Page: lazy(() => import('./video-quality.tsx')),
   },
+  {
+    name: 'export',
+    title: 'Export and import (Phase 4 check)',
+    summary: 'Full-size project to ZIP parts and back: dry run, records and every file checked.',
+    Page: lazy(() => import('./export-check-page.tsx')),
+  },
 ];

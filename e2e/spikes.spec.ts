@@ -46,7 +46,7 @@ test('every spike in the list opens without errors', async ({ page }) => {
   page.on('pageerror', (error) => errors.push(error));
   await page.goto('./#/spike/');
   const links = page.locator('ion-item');
-  await expect(links).toHaveCount(10);
+  await expect(links).toHaveCount(11);
   const hrefs = await links.evaluateAll((items) => items.map((item) => item.getAttribute('href')));
   for (const href of hrefs) {
     await page.goto(`./${href ?? ''}`);
