@@ -7,6 +7,9 @@
  * @packageDocumentation
  */
 
+// ANDROID-RISK: R-03 (HEIC/HEIF from some Android cameras saves without a thumbnail in Chrome),
+// R-07 (iPhone HEIC photos and HEVC clips may not decode in Chrome on Android).
+
 /** A decoded picture: a photo, or a video frame, ready to draw. */
 export interface DecodedImage {
   /** Pixel size as displayed: EXIF orientation is already applied by the browser. */

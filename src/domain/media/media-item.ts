@@ -88,7 +88,8 @@ export function mediaItemIssues(
   return [];
 }
 
-/** A video past this size gets a warning (DECISIONS › Video; to be confirmed by spike C4). */
+// ANDROID-RISK: R-05 (Chrome keeps the camera's original video, so these come within seconds).
+/** A video past this size gets a warning (DECISIONS › Video; kept after spike C4 on iPhone). */
 export const VIDEO_WARNING_BYTES = 50_000_000;
 
 /** The recommended largest video clip; past it the warning is stronger, never a block. */

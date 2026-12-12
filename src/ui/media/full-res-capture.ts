@@ -21,6 +21,9 @@ import {
   type SlotTarget,
 } from './save-to-slot.ts';
 
+// ANDROID-RISK: R-04 (Chrome may discard the tab while the camera app is open, losing that shot),
+// R-08 (`capture` with `image/*,video/*` may not offer a photo/video switch on Android).
+
 /** The camera opens for photos and video only; audio is recorded in the app. */
 const CAMERA_KINDS = ['image', 'video'] as const;
 
