@@ -49,6 +49,15 @@ const DECODE_TIMEOUT_MS = 15_000;
 /** The second a video's poster frame is taken from (or its middle, if shorter). */
 const POSTER_SECOND = 1;
 
+/**
+ * Longest the poster frame may take once a video's size and length are known. Short, so a video
+ * Safari will not give a frame for still saves promptly, with its size and length.
+ */
+const POSTER_TIMEOUT_MS = 5_000;
+
+/** `HTMLMediaElement.HAVE_CURRENT_DATA`: a frame at the current time can be drawn. */
+const HAVE_CURRENT_DATA = 2;
+
 /** `promise`, or `undefined` once `ms` pass or if it fails. */
 async function settle<T>(promise: Promise<T>, ms = DECODE_TIMEOUT_MS): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -126,7 +135,9 @@ export const BROWSER_DECODERS: MediaDecoders = {
 
   async video(file) {
     const { element, release } = mediaElement('video', file);
-    const loaded = await settle(once(element, 'loadeddata').then(() => true));
+    // Metadata, not data: iOS Safari loads no frames for a video that is neither shown nor
+    // playing, so waiting for `loadeddata` stalled every save and lost the size and length too.
+    const loaded = await settle(once(element, 'loadedmetadata').then(() => true));
     if (loaded !== true) {
       release();
       return undefined;
@@ -135,9 +146,12 @@ export const BROWSER_DECODERS: MediaDecoders = {
     const width = known(element.videoWidth);
     const height = known(element.videoHeight);
     const at = Math.min(POSTER_SECOND, (durationSec ?? 0) / 2);
-    const seeked = at > 0 ? await settle(seekTo(element, at)) : true;
+    const ready =
+      width !== undefined && height !== undefined
+        ? await settle(posterFrame(element, at), POSTER_TIMEOUT_MS)
+        : undefined;
     const frame: DecodedImage | undefined =
-      seeked !== undefined && width !== undefined && height !== undefined
+      ready !== undefined && width !== undefined && height !== undefined
         ? { width, height, source: element, close: release }
         : undefined;
     if (frame === undefined) release();
@@ -165,6 +179,23 @@ export const BROWSER_DECODERS: MediaDecoders = {
     return settle(drawJpeg(picture, width, height, quality));
   },
 };
+
+/**
+ * Brings the frame at `at` seconds into `element`, ready to draw. A seek is enough in most
+ * browsers; iOS Safari may still have no data for a detached element, so then a muted inline
+ * play (allowed without a tap) makes it load, and the seek is made again.
+ */
+async function posterFrame(element: HTMLVideoElement, at: number): Promise<true> {
+  if (at > 0) await settle(seekTo(element, at), POSTER_TIMEOUT_MS / 2);
+  if (element.readyState >= HAVE_CURRENT_DATA) return true;
+  const loadedData = once(element, 'loadeddata');
+  await element.play();
+  element.pause();
+  if (element.readyState < HAVE_CURRENT_DATA) await loadedData;
+  if (at > 0) await seekTo(element, at);
+  if (element.readyState < HAVE_CURRENT_DATA) throw new Error('No video frame');
+  return true;
+}
 
 async function seekTo(element: HTMLVideoElement, at: number): Promise<true> {
   const done = once(element, 'seeked');

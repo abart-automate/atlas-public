@@ -278,3 +278,66 @@ test('seeds 1,000 devices and scrolls the list to the end', async ({ page }, tes
   );
   expect(errors).toEqual([]);
 });
+
+/** A short video recorded in the page from an animated canvas, or `undefined` if unsupported. */
+async function recordedVideo(
+  page: Page,
+): Promise<{ buffer: Buffer; mimeType: string } | undefined> {
+  const result = await page.evaluate(async () => {
+    if (typeof MediaRecorder === 'undefined') return undefined;
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 240;
+    const context = canvas.getContext('2d');
+    if (context === null) return undefined;
+    const stream = canvas.captureStream(30);
+    const type = ['video/mp4', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    if (type === undefined) return undefined;
+    const recorder = new MediaRecorder(stream, { mimeType: type });
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (event) => chunks.push(event.data);
+    let frame = 0;
+    const timer = setInterval(() => {
+      frame += 1;
+      context.fillStyle = `hsl(${String((frame * 12) % 360)} 60% 50%)`;
+      context.fillRect(0, 0, 320, 240);
+    }, 33);
+    recorder.start(100);
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    const stopped = new Promise((resolve) => (recorder.onstop = resolve));
+    recorder.stop();
+    await stopped;
+    clearInterval(timer);
+    const blob = new Blob(chunks, { type: recorder.mimeType });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return { base64: btoa(binary), mimeType: recorder.mimeType.split(';')[0] ?? type };
+  });
+  return result === undefined
+    ? undefined
+    : { buffer: Buffer.from(result.base64, 'base64'), mimeType: result.mimeType };
+}
+
+test('imports a video with its size and a poster thumbnail, promptly', async ({ page }) => {
+  await page.goto('./#/spike/media');
+  const video = await recordedVideo(page);
+  test.skip(video === undefined, 'This browser cannot record a test video');
+  if (video === undefined) return;
+  await page.getByRole('button', { name: 'Clear check data' }).click();
+  await expect(page.getByText('Clear: done.')).toBeVisible();
+  await page.getByLabel('Import media files').setInputFiles({
+    name: `clip.${video.mimeType === 'video/mp4' ? 'mp4' : 'webm'}`,
+    mimeType: video.mimeType,
+    buffer: video.buffer,
+  });
+  await expect(page.getByText('Import 1: done.')).toBeVisible({ timeout: 30_000 });
+  const header = await page.locator('.spike-results thead th').allTextContents();
+  const row = page.locator('.spike-results tbody tr').nth(0);
+  const cell = (name: string) => row.locator('td').nth(header.indexOf(name));
+  await expect(cell('sameBytes')).toHaveText('true');
+  await expect(cell('size')).toHaveText('320×240');
+  await expect(cell('thumbnail')).toHaveText('320×240');
+  // The save no longer waits out a decoder timeout.
+  expect(Number(await cell('saveMs').innerText())).toBeLessThan(5_000);
+});
