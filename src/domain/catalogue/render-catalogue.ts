@@ -95,6 +95,7 @@ function fieldRows(fields: readonly FieldDefinition[], parent = ''): string[][] 
     (path, field) => {
       const notes = [
         ...details(field),
+        ...(field.fixed === true ? ['fixed once set'] : []),
         ...(field.hidden ? ['hidden'] : []),
         ...(field.help === undefined ? [] : [`help: ${field.help}`]),
       ];

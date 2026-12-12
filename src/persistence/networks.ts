@@ -13,7 +13,7 @@ import {
   type NetworkPort,
   type ProtocolRegistry,
 } from '../domain/index.ts';
-import type { AtlasDatabase } from './database.ts';
+import type { AtlasDatabase, RecordRow } from './database.ts';
 import { readableRecord, type RecordSchema } from './stored-records.ts';
 
 /** Questions about Networks, answered from stored records and the link index. */
@@ -69,12 +69,28 @@ export class NetworkQueries {
     const records = (await db.records.bulkGet(holders))
       .flatMap((row) => (row === undefined ? [] : readableRecord(this.#schema, row)))
       .filter((record) => !record.deleted);
-    return records.flatMap((record) => {
-      const definition = this.#schema.classes.get(record.classId);
-      if (definition === undefined) return [];
-      return recordPorts(definition, record.data)
-        .filter((port) => port.fieldType === 'ports' && port.networkId === networkId)
-        .map((port) => ({ recordId: record.id, portId: port.id, params: port.params }));
-    });
+    return portsByNetwork(this.#schema, records).get(networkId) ?? [];
   }
+}
+
+/**
+ * The ports of `records` (current versions, live), grouped by the Network each is on. Ports on no
+ * Network are left out, as are switch ports, which have none.
+ */
+export function portsByNetwork(
+  schema: RecordSchema,
+  records: readonly RecordRow[],
+): Map<string, NetworkPort[]> {
+  const byNetwork = new Map<string, NetworkPort[]>();
+  for (const record of records) {
+    const definition = schema.classes.get(record.classId);
+    if (definition === undefined) continue;
+    for (const port of recordPorts(definition, record.data)) {
+      if (port.fieldType !== 'ports' || port.networkId === '') continue;
+      const list = byNetwork.get(port.networkId) ?? [];
+      list.push({ recordId: record.id, portId: port.id, params: port.params });
+      byNetwork.set(port.networkId, list);
+    }
+  }
+  return byNetwork;
 }

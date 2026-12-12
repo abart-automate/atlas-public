@@ -8,13 +8,12 @@ import {
   applyFieldChange,
   defaultValues,
   findField,
+  fixedFieldIssues,
   PROTOCOLS,
-  recordPorts,
   recordValues,
   rewriteLink,
   TOMBSTONE_PATH,
   USER_DATA,
-  validateRecord,
   valueAtPath,
   walkFields,
   withValueAt,
@@ -37,6 +36,7 @@ import {
 } from './derived-stores.ts';
 import { LinkQueries, type DeletePreview, type Reference } from './links.ts';
 import { NetworkQueries } from './networks.ts';
+import { RecordChecks, type RecordIssues } from './record-checks.ts';
 
 export { StoredRecordError } from './stored-records.ts';
 
@@ -121,12 +121,34 @@ export class RecordRepository {
   readonly #settings: SettingsRepository;
   readonly #links: LinkQueries;
   readonly #networks: NetworkQueries;
+  readonly #checks: RecordChecks;
 
   constructor(context: RepositoryContext) {
     this.#context = context;
+    const protocols = context.protocols ?? PROTOCOLS;
     this.#settings = new SettingsRepository(context.db, context);
     this.#links = new LinkQueries(context.db, context);
-    this.#networks = new NetworkQueries(context.db, context, context.protocols ?? PROTOCOLS);
+    this.#networks = new NetworkQueries(context.db, context, protocols);
+    this.#checks = new RecordChecks({
+      db: context.db,
+      schema: context,
+      protocols,
+      settings: this.#settings,
+      networks: this.#networks,
+    });
+  }
+
+  /**
+   * The errors and warnings of stored record `id` now, against current data (the form shows them
+   * on open). Worked out when asked, never stored, so never stale (DECISIONS › Warnings on demand).
+   */
+  async check(id: string): Promise<RecordValidation> {
+    return this.#checks.record(id);
+  }
+
+  /** Every live record of `projectId` with an error or a warning now: the issues list. */
+  async projectIssues(projectId: string): Promise<RecordIssues[]> {
+    return this.#checks.project(projectId);
   }
 
   /** Questions about Networks, such as the starting text of a new port's IP address. */
@@ -185,7 +207,11 @@ export class RecordRepository {
    */
   async save(draft: Draft): Promise<SaveResult> {
     const { definition } = await this.#settings.effectiveDefinition(draft.classId);
-    const { errors, warnings } = await this.#validate(definition, draft.id, recordValues(draft));
+    const { errors, warnings } = await this.#checks.values(
+      definition,
+      draft.id,
+      recordValues(draft),
+    );
     if (errors.length > 0) return { ok: false, errors, warnings };
 
     const { session, db } = this.#context;
@@ -233,7 +259,12 @@ export class RecordRepository {
       }
       const change = applyFieldChange(definition.fields, recordValues(row), path, value);
       if (change.changes.length === 0) return { ok: true, record: row, warnings: [] };
-      const { errors, warnings } = await this.#validate(definition, row.id, change.values);
+      const checked = await this.#checks.values(definition, row.id, change.values);
+      const errors = [
+        ...fixedFieldIssues(definition, recordValues(row), change.values),
+        ...checked.errors,
+      ];
+      const { warnings } = checked;
       if (errors.length > 0) return { ok: false, errors, warnings };
 
       const at = session.now();
@@ -325,7 +356,7 @@ export class RecordRepository {
       const warnings: RecordIssue[] = [];
       for (const record of changed) {
         const { definition } = await this.#settings.effectiveDefinition(record.classId);
-        const result = await this.#validate(definition, record.id, recordValues(record));
+        const result = await this.#checks.values(definition, record.id, recordValues(record));
         errors.push(...result.errors);
         warnings.push(...result.warnings);
       }
@@ -483,23 +514,6 @@ export class RecordRepository {
       })),
     );
     await this.#trimHistory(projectId);
-  }
-
-  /**
-   * Validates record `id` of `definition` holding `values`, with its ports checked against the
-   * Networks they are on and the other ports stored there (DECISIONS › Validation).
-   */
-  async #validate(
-    definition: ClassDefinition,
-    id: string,
-    values: Readonly<Record<string, unknown>>,
-  ): Promise<RecordValidation> {
-    // A switch port has no Network, so its networkId is empty.
-    const networkIds = recordPorts(definition, values).flatMap((port) =>
-      port.networkId === '' ? [] : [port.networkId],
-    );
-    const facts = await this.#networks.facts(networkIds);
-    return validateRecord(definition, { id, data: values }, { networkOf: (n) => facts.get(n) });
   }
 
   /** The stored record `id`, checked and migrated; a missing one is an error. */

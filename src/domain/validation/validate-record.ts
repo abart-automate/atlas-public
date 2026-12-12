@@ -11,6 +11,7 @@
 import type { FieldDefinition, ReferenceField } from '../fields/field-definition.ts';
 import { fieldPath, valueSchemaOf, type ValidationContext } from '../fields/field-type-registry.ts';
 import { applicableFields, valueAtPath } from '../schema/conditions.ts';
+import { sameValue } from '../schema/field-change.ts';
 import type { ClassDefinition } from '../schema/define-class.ts';
 import { walkFields } from '../schema/field-tree.ts';
 import { formatWarnings, networkWarnings, type NetworkFacts } from './network-checks.ts';
@@ -81,6 +82,26 @@ export function validateRecord(
     warnings.push(...networkWarnings(definition, record.id, data, context.networkOf));
   }
   return { errors, warnings };
+}
+
+/**
+ * An error for each `fixed` field of `definition` that held a value in `before` and holds a
+ * different one, or none, in `after`: an edit may not change it (DECISIONS › Fixed protocol).
+ */
+export function fixedFieldIssues(
+  definition: ClassDefinition,
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
+): RecordIssue[] {
+  const issues: RecordIssue[] = [];
+  walkFields(definition.fields, (path, field) => {
+    if (field.fixed !== true) return;
+    const was = valueAtPath(before, path);
+    if (was !== undefined && !sameValue(was, valueAtPath(after, path))) {
+      issues.push({ path, message: 'Cannot be changed once set' });
+    }
+  });
+  return issues;
 }
 
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {

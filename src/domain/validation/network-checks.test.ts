@@ -7,7 +7,8 @@ import { addressKey, portPrefill } from '../protocols/addressing.ts';
 import { PROTOCOLS } from '../protocols/protocols.ts';
 import { recordPorts } from '../relationships/record-ports.ts';
 import type { NetworkFacts, NetworkPort } from './network-checks.ts';
-import { validateRecord, type LinkedRecord } from './validate-record.ts';
+import { fixedFieldIssues, validateRecord, type LinkedRecord } from './validate-record.ts';
+import { renderCatalogue } from '../catalogue/render-catalogue.ts';
 
 const ethernet = (subnetMask: string, gateway?: string): LinkedRecord => ({
   classId: 'network',
@@ -234,5 +235,24 @@ describe('recordPorts', () => {
       ['switchPorts', 'switchPorts', '', {}],
       ['ports', 'managementPort', 'n1', { ipAddress: '10.0.0.2' }],
     ]);
+  });
+});
+
+describe('fixedFieldIssues', () => {
+  it("refuses changing or clearing a fixed field's value, but not setting it", () => {
+    const set = { protocol: 'ethernet' };
+    expect(fixedFieldIssues(networkClass, set, { protocol: 'dhPlus' })).toEqual([
+      { path: 'protocol', message: 'Cannot be changed once set' },
+    ]);
+    expect(fixedFieldIssues(networkClass, set, {})).toHaveLength(1);
+    expect(fixedFieldIssues(networkClass, set, set)).toEqual([]);
+    expect(fixedFieldIssues(networkClass, {}, { protocol: 'dhPlus' })).toEqual([]);
+  });
+
+  it('shows in the catalogue', () => {
+    const row = renderCatalogue([networkClass], [])
+      .split('\n')
+      .find((line) => line.startsWith('| `protocol` |'));
+    expect(row).toContain('fixed once set');
   });
 });

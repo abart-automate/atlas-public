@@ -152,6 +152,7 @@ export function defineNetworkClass(protocols: ProtocolRegistry): ClassDefinition
         options: protocols.all.map((protocol) => ({ value: protocol.id, label: protocol.label })),
         required: true,
         hidden: false,
+        fixed: true,
       },
       nest('protocolConfig', 'Protocol settings', settings, { required: true }),
       include(mediaSet([])),

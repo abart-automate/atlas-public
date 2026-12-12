@@ -71,6 +71,12 @@ interface FieldBase<T extends FieldType> {
   /** When set, the field applies only while the condition is met; otherwise it is neither
    * validated nor counted. */
   readonly when?: FieldCondition;
+  /**
+   * Once it holds a value, an edit may not change or clear it (a Network's protocol, so its ports'
+   * parameters never go stale; DECISIONS › Fixed protocol). A record saved without one may still
+   * get one later.
+   */
+  readonly fixed?: boolean;
 }
 
 /**
