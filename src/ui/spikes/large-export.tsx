@@ -3,7 +3,8 @@
  * hands each part to the share sheet (or a download). Compares holding each part in memory
  * with staging it in IndexedDB as it is written, and records time, part sizes and JS memory,
  * to choose the export part size. Peak memory of the whole page is read from Safari Web
- * Inspector or Chrome remote debugging while it runs.
+ * Inspector or Chrome remote debugging while it runs. Rows and the current step are saved as they
+ * happen, so a run that iOS ends (out of memory) still shows how far it got when reopened.
  *
  * @packageDocumentation
  */
@@ -11,6 +12,7 @@ import { IonButton, IonNote, IonSegment, IonSegmentButton, IonLabel } from '@ion
 import { Zip, ZipPassThrough } from 'fflate';
 import { useEffect, useRef, useState } from 'react';
 import { ResultsPanel, type ResultRow } from './results-panel.tsx';
+import { SpikeLog } from './spike-log.ts';
 import { clearStore, getValue, listKeys, putValue } from './spike-db.ts';
 import { errorText, incompressibleBytes, MB, shareOrDownload, toMB } from './spike-utils.ts';
 
@@ -105,18 +107,43 @@ async function mediaNames(): Promise<string[]> {
 
 /** The large-export spike page. */
 export default function LargeExportSpike() {
-  const [rows, setRows] = useState<ResultRow[]>([]);
+  const [log] = useState(() => new SpikeLog('large-export'));
+  const [rows, setRows] = useState<ResultRow[]>(() => {
+    const saved = log.rows();
+    const unfinished = log.takeUnfinished();
+    if (unfinished === undefined) return saved;
+    const next = [
+      ...saved,
+      {
+        action: 'interrupted',
+        lastStep: unfinished.step,
+        at: unfinished.at,
+        note: 'The page closed or reloaded before this finished (iOS ends a page that runs out of memory)',
+      },
+    ];
+    log.saveRows(next);
+    return next;
+  });
   const [mediaKeys, setMediaKeys] = useState<string[]>();
   const [dataMB, setDataMB] = useState<number>(2048);
   const [partMB, setPartMB] = useState<number>(500);
   const [strategy, setStrategy] = useState<Strategy>('staged');
   const [parts, setParts] = useState<Part[]>([]);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState('');
+  const [status, setStatusText] = useState('');
+  /** Shows `text` and saves it as the step reached ('' when done). */
+  const setStatus = (text: string) => {
+    setStatusText(text);
+    log.step(text === '' ? undefined : text);
+  };
   const peakHeap = useRef<number | null>(null);
 
   const add = (row: ResultRow) => {
-    setRows((previous) => [...previous, row]);
+    setRows((previous) => {
+      const next = [...previous, row];
+      log.saveRows(next);
+      return next;
+    });
   };
 
   useEffect(() => {
@@ -140,6 +167,13 @@ export default function LargeExportSpike() {
     try {
       await clearStore('export-media');
       const count = Math.ceil((dataMB * MB) / MEDIA_BYTES);
+      const estimate = await navigator.storage.estimate().catch(() => undefined);
+      add({
+        action: 'generate start',
+        mb: dataMB,
+        files: count,
+        quotaMB: estimate?.quota === undefined ? null : toMB(estimate.quota),
+      });
       for (let index = 0; index < count; index += 1) {
         setStatus(`Writing test media ${String(index + 1)} of ${String(count)}…`);
         const key = `media-${String(index).padStart(4, '0')}.bin`;
@@ -171,6 +205,13 @@ export default function LargeExportSpike() {
     const done: Part[] = [];
     try {
       await clearStore('export-staging');
+      add({
+        action: 'export start',
+        strategy,
+        partMB,
+        mb: toMB(mediaKeys.length * MEDIA_BYTES),
+        files: mediaKeys.length,
+      });
       let fileIndex = 0;
       while (fileIndex < mediaKeys.length) {
         const partStarted = performance.now();
@@ -243,12 +284,15 @@ export default function LargeExportSpike() {
 
   const share = async (part: Part) => {
     const started = performance.now();
+    setStatus(`Sharing ${part.name}…`);
     try {
       const file = new File([part.blob], part.name, { type: 'application/zip' });
       const result = await shareOrDownload(file);
       add({ action: `deliver ${part.name}`, result, ms: Math.round(performance.now() - started) });
     } catch (error) {
       add({ action: `deliver ${part.name}`, note: errorText(error) });
+    } finally {
+      setStatus('');
     }
   };
 
@@ -342,6 +386,7 @@ export default function LargeExportSpike() {
         rows={rows}
         onClear={() => {
           setRows([]);
+          log.clear();
         }}
       />
     </>

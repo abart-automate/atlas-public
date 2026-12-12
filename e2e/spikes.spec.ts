@@ -55,3 +55,19 @@ test('every spike in the list opens without errors', async ({ page }) => {
   }
   expect(errors).toEqual([]);
 });
+
+test('a large export cut short shows where it stopped after a reload', async ({ page }) => {
+  await page.goto('./#/spike/large-export');
+  await expect(page.getByRole('heading', { name: /^Results/ })).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'controls-atlas-spike-large-export-step',
+      JSON.stringify({ step: 'Part 2: file 30 of 103…', at: '2026-12-12T20:00:00.000Z' }),
+    );
+  });
+  await page.reload();
+  await expect(page.getByRole('cell', { name: 'interrupted' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Part 2: file 30 of 103…' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('cell', { name: 'interrupted' })).toHaveCount(1);
+});
