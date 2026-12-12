@@ -73,7 +73,7 @@ export class NetworkQueries {
       const definition = this.#schema.classes.get(record.classId);
       if (definition === undefined) return [];
       return recordPorts(definition, record.data)
-        .filter((port) => port.networkId === networkId)
+        .filter((port) => port.fieldType === 'ports' && port.networkId === networkId)
         .map((port) => ({ recordId: record.id, portId: port.id, params: port.params }));
     });
   }

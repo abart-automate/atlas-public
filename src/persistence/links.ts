@@ -7,14 +7,13 @@
  * @packageDocumentation
  */
 import {
-  applicableFields,
   findField,
   linkKey,
   networkVlanId,
   recordKeys,
   recordLinks,
+  recordPorts,
   valueAtPath,
-  walkFields,
   type ClassDefinition,
   type RecordLink,
 } from '../domain/index.ts';
@@ -329,35 +328,22 @@ async function descendantsOf(db: AtlasDatabase, recordId: string): Promise<Summa
 function portsOf(record: RecordRow, definition: ClassDefinition | undefined): PortCandidate[] {
   if (definition === undefined) return [];
   const { name } = recordKeys(record.data);
-  const ports: PortCandidate[] = [];
-  walkFields(applicableFields(definition.fields, record.data), (path, field) => {
-    if (field.type !== 'ports' && field.type !== 'switchPorts') return;
-    const rows = valueAtPath(record.data, path);
-    if (!Array.isArray(rows)) return;
-    const items: unknown[] = rows;
-    for (const row of items) {
-      if (!isObject(row) || typeof row['id'] !== 'string') continue;
-      const { id, number, networkId, vlanId, link } = row;
-      const common = {
-        recordId: record.id,
-        classId: record.classId,
-        recordName: name,
-        fieldPath: path,
-        portId: id,
-        portNumber: typeof number === 'string' ? number : '',
-      };
-      if (field.type === 'ports' && typeof networkId === 'string') {
-        ports.push({ ...common, uplink: false, networkId });
-      } else if (field.type === 'switchPorts' && link === undefined) {
-        ports.push({ ...common, uplink: true, ...(typeof vlanId === 'number' ? { vlanId } : {}) });
-      }
+  return recordPorts(definition, record.data).flatMap((port): PortCandidate[] => {
+    const common = {
+      recordId: record.id,
+      classId: record.classId,
+      recordName: name,
+      fieldPath: port.fieldPath,
+      portId: port.id,
+      portNumber: port.number,
+    };
+    const { networkId, vlanId, link } = port.row;
+    if (port.fieldType === 'ports') {
+      return typeof networkId === 'string' ? [{ ...common, uplink: false, networkId }] : [];
     }
+    if (link !== undefined) return [];
+    return [{ ...common, uplink: true, ...(typeof vlanId === 'number' ? { vlanId } : {}) }];
   });
-  return ports;
-}
-
-function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isString(value: unknown): value is string {

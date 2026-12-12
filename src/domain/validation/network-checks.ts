@@ -57,7 +57,7 @@ export function networkWarnings(
   networkOf: (networkId: string) => NetworkFacts | undefined,
 ): RecordIssue[] {
   const warnings: RecordIssue[] = [];
-  const own = recordPorts(definition, data);
+  const own = recordPorts(definition, data).filter((port) => port.fieldType === 'ports');
   for (const port of own) {
     const facts = port.networkId === '' ? undefined : networkOf(port.networkId);
     if (facts === undefined) continue;

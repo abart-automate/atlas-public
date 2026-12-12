@@ -494,6 +494,7 @@ export class RecordRepository {
     id: string,
     values: Readonly<Record<string, unknown>>,
   ): Promise<RecordValidation> {
+    // A switch port has no Network, so its networkId is empty.
     const networkIds = recordPorts(definition, values).flatMap((port) =>
       port.networkId === '' ? [] : [port.networkId],
     );

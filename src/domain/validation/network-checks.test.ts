@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { networkFacts } from '../classes/record-context.ts';
 import { deviceClass } from '../classes/device-classes.ts';
 import { networkClass } from '../classes/site-classes.ts';
+import { networkSwitchClass } from '../classes/equipment-classes.ts';
 import { addressKey, portPrefill } from '../protocols/addressing.ts';
 import { PROTOCOLS } from '../protocols/protocols.ts';
 import { recordPorts } from '../relationships/record-ports.ts';
@@ -190,15 +191,48 @@ describe('addressing', () => {
 });
 
 describe('recordPorts', () => {
-  it('lists well-formed port rows with where they sit', () => {
+  it('lists well-formed port rows with where they sit, in field order', () => {
+    const e1 = port('e1', 'n1', {});
     expect(
-      recordPorts(deviceClass, {
-        ports: [port('e1', 'n1', {}), { id: 'e2' }, { number: '3' }, 'junk'],
-      }),
+      recordPorts(deviceClass, { ports: [e1, { id: 'e2' }, { number: '3' }, 'junk'] }),
     ).toEqual([
-      { fieldPath: 'ports', index: 0, id: 'e1', networkId: 'n1', params: {} },
-      { fieldPath: 'ports', index: 1, id: 'e2', networkId: '', params: {} },
+      {
+        fieldType: 'ports',
+        fieldPath: 'ports',
+        index: 0,
+        id: 'e1',
+        number: 'e1',
+        networkId: 'n1',
+        params: {},
+        row: e1,
+      },
+      {
+        fieldType: 'ports',
+        fieldPath: 'ports',
+        index: 1,
+        id: 'e2',
+        number: '',
+        networkId: '',
+        params: {},
+        row: { id: 'e2' },
+      },
     ]);
     expect(recordPorts(deviceClass, { ports: 'none' })).toEqual([]);
+  });
+
+  it('lists switch ports too, with no Network or parameters of their own', () => {
+    const m1 = port('m1', 'n1', { ipAddress: '10.0.0.2' });
+    const r1 = { id: 'r1', number: '1', vlanId: 5, networkId: 'n9', params: { x: 1 } };
+    expect(
+      recordPorts(networkSwitchClass, { managementPort: [m1], switchPorts: [r1] }).map((p) => [
+        p.fieldType,
+        p.fieldPath,
+        p.networkId,
+        p.params,
+      ]),
+    ).toEqual([
+      ['switchPorts', 'switchPorts', '', {}],
+      ['ports', 'managementPort', 'n1', { ipAddress: '10.0.0.2' }],
+    ]);
   });
 });
