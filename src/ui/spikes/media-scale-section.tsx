@@ -61,7 +61,11 @@ export function MediaScaleSection({ onRow }: MediaScaleSectionProps) {
 
   useEffect(() => {
     scaleSeeded()
-      .then(setSeeded)
+      .then((devices) => {
+        setSeeded(devices);
+        // Already seeded on an earlier visit: show the list's first page straight away.
+        if (devices === SCALE_DEVICES) void showTop();
+      })
       .catch(() => {
         setSeeded(0);
       });
@@ -116,8 +120,19 @@ export function MediaScaleSection({ onRow }: MediaScaleSectionProps) {
         thumbnailMB,
         seedMs: ms,
       });
-      setNote(`Seeded in ${String(Math.round(ms / 100) / 10)} s.`);
+      await showTop();
+      setNote(
+        `Seeded in ${String(Math.round(ms / 100) / 10)} s (row added to Results). ` +
+          'Now tap Scroll the list.',
+      );
     });
+
+  /** Opens the list at its first page, so it shows as soon as there is data. */
+  const showTop = async () => {
+    closeList();
+    list.current = openScaleList();
+    await loadMore();
+  };
 
   const closeList = () => {
     list.current?.close();
@@ -131,9 +146,7 @@ export function MediaScaleSection({ onRow }: MediaScaleSectionProps) {
   /** Opens the list at the top, then scrolls it to the end while timing frames. */
   const scroll = () =>
     run('Scrolling', async () => {
-      closeList();
-      list.current = openScaleList();
-      await loadMore();
+      await showTop();
       const element = viewport.current;
       if (element === null) throw new Error('No list');
       element.scrollTop = 0;
@@ -161,7 +174,7 @@ export function MediaScaleSection({ onRow }: MediaScaleSectionProps) {
         pageSlowestMs: Math.round(Math.max(...pageMs.current) * 10) / 10,
         ...frameStats(deltas),
       });
-      setNote(`Scrolled ${String(shown.length)} devices.`);
+      setNote(`Scrolled ${String(shown.length)} devices (row added to Results).`);
     });
 
   const clear = () =>

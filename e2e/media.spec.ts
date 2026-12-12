@@ -260,8 +260,10 @@ test('seeds 1,000 devices and scrolls the list to the end', async ({ page }, tes
   await page.goto('./#/spike/media');
   await page.getByRole('button', { name: 'Seed 1,000 devices' }).click();
   await expect(page.getByText(/^Seeded in/)).toBeVisible({ timeout: 120_000 });
+  // The list shows its first page as soon as the data is seeded.
+  await expect(page.getByLabel('Device list').getByText('VFD-1', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Scroll the list' }).click();
-  await expect(page.getByText('Scrolled 1000 devices.')).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/^Scrolled 1000 devices/)).toBeVisible({ timeout: 120_000 });
 
   const rows = page.locator('.spike-results tbody tr');
   const header = await page.locator('.spike-results thead th').allTextContents();
