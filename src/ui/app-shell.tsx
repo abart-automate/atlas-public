@@ -1,4 +1,14 @@
-import { IonApp, IonIcon, IonLabel, IonTab, IonTabBar, IonTabButton, IonTabs } from '@ionic/react';
+import {
+  IonApp,
+  IonIcon,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonTab,
+  IonTabBar,
+  IonTabButton,
+  IonTabs,
+} from '@ionic/react';
 import {
   ellipsisHorizontal,
   gitNetworkOutline,
@@ -7,7 +17,7 @@ import {
   layersOutline,
 } from 'ionicons/icons';
 import { PlaceholderPage } from './placeholder-page.tsx';
-import { useHiddenEntry } from './spikes/hidden-entry.ts';
+import { spikeHref } from './spikes/spike-route.ts';
 import { UpdateToast } from './update-toast.tsx';
 
 /** One tab in the bottom tab bar. */
@@ -31,20 +41,18 @@ const TABS: readonly TabDefinition[] = [
 /**
  * The app shell: Ionic app root with a bottom tab bar and one empty page per tab.
  * Uses Ionic's router-less tabs; a router is added when drill-in navigation and deep links are
- * built. Tapping the More title five times opens the hidden device checks
- * ({@link useHiddenEntry}).
+ * built. The More page links to the device checks (DECISIONS › Device checks in the installed
+ * app), since the installed app has no address bar to type their route into.
  */
 export function AppShell() {
-  const openDeviceChecks = useHiddenEntry();
   return (
     <IonApp>
       <IonTabs>
         {TABS.map((tab) => (
           <IonTab key={tab.id} tab={tab.id}>
-            <PlaceholderPage
-              title={tab.label}
-              {...(tab.id === 'more' ? { onTitleTap: openDeviceChecks } : {})}
-            />
+            <PlaceholderPage title={tab.label}>
+              {tab.id === 'more' && <DeviceChecksLink />}
+            </PlaceholderPage>
           </IonTab>
         ))}
         <IonTabBar slot="bottom">
@@ -58,5 +66,19 @@ export function AppShell() {
       </IonTabs>
       <UpdateToast />
     </IonApp>
+  );
+}
+
+/** The More page's entry to the device checks, for testing on phones. */
+function DeviceChecksLink() {
+  return (
+    <IonList inset>
+      <IonItem href={spikeHref()} detail>
+        <IonLabel>
+          <h2>Device checks</h2>
+          <p>Test pages for phones: camera, media, storage</p>
+        </IonLabel>
+      </IonItem>
+    </IonList>
   );
 }

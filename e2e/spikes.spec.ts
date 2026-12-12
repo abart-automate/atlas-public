@@ -1,6 +1,6 @@
 /**
- * Hidden device-spike routes: the list, a spike page, an unknown name, the hidden way in from the
- * app and the way back to it. The spikes' measurements need real phones and are not tested here.
+ * Hidden device-spike routes: the list, a spike page, an unknown name, the link from the More page
+ * and the way back to it. The spikes' measurements need real phones and are not tested here.
  *
  * @packageDocumentation
  */
@@ -33,15 +33,10 @@ test('leaving the spike route returns to the app', async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'Hierarchy' })).toBeVisible();
 });
 
-test('five taps on the More title open the spike list (installed app)', async ({ page }) => {
+test('the More page links to the spike list (installed app)', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('tab', { name: 'More' }).click();
-  // The large title's bar, shown at the top of the page until it scrolls.
-  const title = page.getByRole('tabpanel', { name: 'More' }).locator('ion-content ion-toolbar');
-  await expect(title).toBeVisible();
-  for (let tap = 0; tap < 4; tap += 1) await title.click();
-  await expect(page.getByRole('tab', { name: 'More' })).toBeVisible();
-  await title.click();
+  await page.getByText('Device checks').click();
   await expect(page).toHaveURL(/#\/spike\/$/);
   await expect(page.getByText('Media (Phase 3 check)')).toBeVisible();
 });

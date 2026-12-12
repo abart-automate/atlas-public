@@ -29,8 +29,7 @@ export interface SpikeHostProps {
 
 /**
  * Renders a device spike, or the list of spikes, in place of the app shell. Spikes are test
- * pages for real phones; the app does not link to them (the installed app reaches them by
- * tapping the More title five times, see `hidden-entry.ts`). The update toast is shown here too, so a
+ * pages for real phones, linked from the More page as **Device checks**. The update toast is shown here too, so a
  * phone opened straight on a spike still offers a newly deployed version.
  */
 export function SpikeHost({ name }: SpikeHostProps) {
