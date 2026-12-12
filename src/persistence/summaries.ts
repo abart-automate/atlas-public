@@ -10,9 +10,11 @@ import {
   recordCompletion,
   recordKeys,
   recordValues,
+  summaryThumbnail,
   valueAtPath,
   type ChildCompletion,
   type ClassDefinition,
+  type ThumbnailCandidate,
 } from '../domain/index.ts';
 import type { RecordRow, SummaryRow } from './database.ts';
 
@@ -34,23 +36,26 @@ export interface SummaryFamily {
   readonly parent?: Placement & { readonly id: string };
   /** The completion of each child, its own children included. */
   readonly childCompletion?: ChildCompletion;
+  /** The stored media item with an ID, for the record's thumbnail. */
+  readonly mediaOf?: (id: string) => ThumbnailCandidate | undefined;
 }
 
 /**
  * The summary of `record`. Completion is its required items against the effective definition,
  * plus its children's (a Controller includes its Cards, DECISIONS › Card completion). A child sits
- * where its parent does. Columns with no value are left out. The thumbnail arrives with media
- * (Phase 3).
+ * where its parent does. Columns with no value are left out. The thumbnail is the first image's
+ * (see `summaryThumbnail`).
  */
 export function summaryRow(
   record: RecordRow,
   { definition, columns }: SummaryShape,
-  { parent, childCompletion }: SummaryFamily = {},
+  { parent, childCompletion, mediaOf = () => undefined }: SummaryFamily = {},
 ): SummaryRow {
   const values = recordValues(record);
   const { name, ...own } = recordKeys(values);
   const { done, total } = recordCompletion(definition, values, {}, childCompletion);
   const { areaId, panelId } = parent ?? own;
+  const thumbKey = summaryThumbnail(definition.fields, values, mediaOf);
   return {
     id: record.id,
     projectId: record.projectId,
@@ -60,6 +65,7 @@ export function summaryRow(
     ...(panelId === undefined ? {} : { panelId }),
     ...(parent === undefined ? {} : { parentId: parent.id }),
     completion: { done, total },
+    ...(thumbKey === undefined ? {} : { thumbKey }),
     columns: Object.fromEntries(
       columns.flatMap((path) => {
         const value = valueAtPath(values, path);

@@ -12,14 +12,23 @@
  */
 import Dexie from 'dexie';
 import {
+  mediaSlotsOf,
   nestingField,
   recordKeys,
   recordValues,
   sameValue,
+  slotIds,
   sumCompletion,
   type Completion,
 } from '../domain/index.ts';
-import type { AtlasDatabase, LinkRow, RecordRow, RollupRow, SummaryRow } from './database.ts';
+import type {
+  AtlasDatabase,
+  LinkRow,
+  MediaRow,
+  RecordRow,
+  RollupRow,
+  SummaryRow,
+} from './database.ts';
 import { putLinks } from './links.ts';
 import { readableRecord, type RecordSchema } from './stored-records.ts';
 import { summaryRow, type Placement, type SummaryShape } from './summaries.ts';
@@ -32,9 +41,9 @@ export interface DerivedContext {
   readonly shapeOf: (classId: string) => Promise<SummaryShape>;
 }
 
-/** Every store the derived stores write, with the settings their summaries read. */
+/** Every store the derived stores write, with the settings and media their summaries read. */
 export function derivedTables(db: AtlasDatabase) {
-  return [db.records, db.links, db.summaries, db.rollups, db.settings, db.userAttributes];
+  return [db.records, db.links, db.summaries, db.rollups, db.settings, db.userAttributes, db.media];
 }
 
 /**
@@ -108,6 +117,8 @@ export async function refreshSummaries(
   for (const record of records.values()) {
     if (!shapes.has(record.classId)) shapes.set(record.classId, await shapeOf(record.classId));
   }
+  const media = await mediaOfRecords(db, records.values(), shapes);
+  const mediaOf = (id: string) => media.get(id);
 
   const built = new Map<string, SummaryRow | undefined>();
   const summaryOf = (id: string, seen: ReadonlySet<string>): SummaryRow | undefined => {
@@ -122,6 +133,7 @@ export async function refreshSummaries(
         ? {}
         : { parent: { id: parentId, ...placementOf(parentId, new Set([id])) } }),
       childCompletion: (childId) => summaryOf(childId, path)?.completion,
+      mediaOf,
     });
     built.set(id, summary);
     return summary;
@@ -160,6 +172,23 @@ export async function refreshSummaries(
     [...old.flatMap((s) => (s === undefined ? [] : [s])), ...written],
     [...records.values()],
   );
+}
+
+/** The media items the media slots of `records` list, by ID, for their thumbnails. */
+async function mediaOfRecords(
+  db: AtlasDatabase,
+  records: Iterable<RecordRow>,
+  shapes: ReadonlyMap<string, SummaryShape>,
+): Promise<Map<string, MediaRow>> {
+  const ids = new Set<string>();
+  for (const record of records) {
+    const fields = shapes.get(record.classId)?.definition.fields ?? [];
+    const values = recordValues(record);
+    for (const { path } of mediaSlotsOf(fields))
+      for (const id of slotIds(values, path)) ids.add(id);
+  }
+  const rows = await db.media.bulkGet([...ids]);
+  return new Map(rows.flatMap((row) => (row === undefined ? [] : [[row.id, row] as const])));
 }
 
 /**

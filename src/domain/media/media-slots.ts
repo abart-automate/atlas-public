@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 import type { MediaSlotField, FieldDefinition } from '../fields/field-definition.ts';
+import type { MediaItem } from './media-item.ts';
 import { valueAtPath } from '../schema/conditions.ts';
 import { walkFields } from '../schema/field-tree.ts';
 
@@ -53,4 +54,29 @@ export function withMediaMoved(ids: readonly string[], id: string, to: number): 
   const rest = withMediaRemoved(ids, id);
   const at = Math.min(Math.max(0, Math.trunc(to)), rest.length);
   return [...rest.slice(0, at), id, ...rest.slice(at)];
+}
+
+/** What {@link summaryThumbnail} needs to know of a media item. */
+export type ThumbnailCandidate = Pick<MediaItem, 'kind' | 'thumbKey' | 'deleted'>;
+
+/**
+ * The thumbnail key a record shows in lists: that of the first live image with a thumbnail, in
+ * the first media slot that holds one, in slot order (DECISIONS › Summary thumbnail).
+ *
+ * @param itemOf - the stored item with an ID, or `undefined` when there is none
+ */
+export function summaryThumbnail(
+  fields: readonly FieldDefinition[],
+  values: Readonly<Record<string, unknown>>,
+  itemOf: (id: string) => ThumbnailCandidate | undefined,
+): string | undefined {
+  for (const { path } of mediaSlotsOf(fields)) {
+    for (const id of slotIds(values, path)) {
+      const item = itemOf(id);
+      if (item?.kind === 'image' && !item.deleted && item.thumbKey !== undefined) {
+        return item.thumbKey;
+      }
+    }
+  }
+  return undefined;
 }

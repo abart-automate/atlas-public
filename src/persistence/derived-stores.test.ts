@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createClassRegistry, defineClass, type RecordEnvelope } from '../domain/index.ts';
 import { testDatabase, testSession } from './__fixtures__/test-database.ts';
 import type { AtlasDatabase } from './database.ts';
-import { rollupRow, writeDerived } from './derived-stores.ts';
+import { derivedTables, rollupRow, writeDerived } from './derived-stores.ts';
 import { RecordRepository } from './record-repository.ts';
 
 const shown = { required: false, hidden: false } as const;
@@ -171,14 +171,10 @@ describe('roll-ups and families', () => {
     const repository = repositoryOn(db);
     const context = repository.settings.derivedContext();
     const write = (records: RecordEnvelope[]) =>
-      db.transaction(
-        'rw',
-        [db.records, db.links, db.summaries, db.rollups, db.settings, db.userAttributes],
-        async () => {
-          await db.records.bulkPut(records);
-          await writeDerived(context, records);
-        },
-      );
+      db.transaction('rw', derivedTables(db), async () => {
+        await db.records.bulkPut(records);
+        await writeDerived(context, records);
+      });
     await write([
       stored('k1', { name: 'K1', slots: ['k2'] }),
       stored('k2', { name: 'K2', slots: ['k1'] }),

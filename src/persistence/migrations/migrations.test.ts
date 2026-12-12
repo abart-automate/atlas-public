@@ -67,6 +67,20 @@ describe('database fixtures', () => {
     db.close();
   });
 
+  it('turn fixture blobs back into Blobs with their bytes', async () => {
+    const v2 = DATABASE_FIXTURES.find((f) => f.version === 2);
+    if (v2 === undefined) throw new Error('No v2 fixture');
+    const db = reopened(await seeded(v2));
+    const rows = await db.blobs.toArray();
+    expect(rows.length).toBe(v2.stores['blobs']?.length);
+    const [first] = rows;
+    expect(first?.blob).toBeInstanceOf(Blob);
+    expect([...new Uint8Array((await first?.blob.arrayBuffer()) ?? new ArrayBuffer(0))]).toEqual([
+      0xff, 0xd8, 0xff, 0xe1, 1, 2,
+    ]);
+    db.close();
+  });
+
   it('upgrade only versions that exist after the first', () => {
     const versions = DATABASE_VERSIONS.map((v) => v.version);
     for (const version of Object.keys(DATABASE_UPGRADES).map(Number)) {
@@ -95,6 +109,7 @@ describe('database fixtures', () => {
       // Derived rows written by the older app must match what this one derives; if derivation
       // changes, a database upgrade must rebuild them (and this test says so).
       expect(await repository.checkDerived(PROJECT)).toEqual([]);
+      expect(await repository.media.check(PROJECT)).toEqual([]);
       expect((await repository.undo(PROJECT)).length).toBeGreaterThan(0);
       db.close();
     },

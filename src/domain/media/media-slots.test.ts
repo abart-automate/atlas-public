@@ -5,9 +5,11 @@ import { panelClass } from '../classes/site-classes.ts';
 import {
   mediaSlotsOf,
   slotIds,
+  summaryThumbnail,
   withMediaAdded,
   withMediaMoved,
   withMediaRemoved,
+  type ThumbnailCandidate,
 } from './media-slots.ts';
 
 describe('mediaSlotsOf', () => {
@@ -102,5 +104,35 @@ describe('slot list changes', () => {
         },
       ),
     );
+  });
+});
+
+describe('summaryThumbnail', () => {
+  const items: Record<string, ThumbnailCandidate> = {
+    vid: { kind: 'video', thumbKey: 't-vid', deleted: false },
+    gone: { kind: 'image', thumbKey: 't-gone', deleted: true },
+    bare: { kind: 'image', deleted: false },
+    p1: { kind: 'image', thumbKey: 't-p1', deleted: false },
+    p2: { kind: 'image', thumbKey: 't-p2', deleted: false },
+  };
+  const itemOf = (id: string) => items[id];
+
+  it('takes the first live image with a thumbnail, in slot order', () => {
+    const values = {
+      doorsClosed: ['vid', 'gone', 'bare', 'missing'],
+      doorsOpen: ['p2'],
+      interior: ['p1'],
+    };
+    expect(summaryThumbnail(panelClass.fields, values, itemOf)).toBe('t-p2');
+    expect(
+      summaryThumbnail(panelClass.fields, { otherMedia: ['p1'], interior: ['p2'] }, itemOf),
+    ).toBe('t-p2');
+  });
+
+  it('gives none when no slot holds a usable image', () => {
+    expect(
+      summaryThumbnail(panelClass.fields, { doorsClosed: ['vid', 'gone'] }, itemOf),
+    ).toBeUndefined();
+    expect(summaryThumbnail(panelClass.fields, {}, itemOf)).toBeUndefined();
   });
 });

@@ -14,6 +14,7 @@ import {
   mediaItemSchema,
   mediaKindOf,
   mediaSizeWarnings,
+  mediaSlotsOf,
   slotIds,
   TOMBSTONE_PATH,
   withMediaAdded,
@@ -56,6 +57,21 @@ export type MediaAddResult =
       readonly errors: readonly RecordIssue[];
       readonly warnings: readonly RecordIssue[];
     };
+
+/**
+ * A break between records' media slots and the media store, found by {@link MediaRepository.check}:
+ * - `missingItem`: a slot lists an ID with no media row;
+ * - `removedListed`: a slot lists a tombstoned item;
+ * - `unlisted`: a live item that its record's slot does not list (or whose record is gone or
+ *   deleted);
+ * - `missingBlob`: a live item whose original or thumbnail is not in the blob store.
+ */
+export interface MediaProblem {
+  readonly problem: 'missingItem' | 'removedListed' | 'unlisted' | 'missingBlob';
+  readonly mediaId: string;
+  readonly recordId: string;
+  readonly slotPath: string;
+}
 
 /**
  * Adds media to records' slots. Get it from `RecordRepository.media`: it writes through the
@@ -219,6 +235,45 @@ export class MediaRepository {
     return rows.filter((row): row is MediaRow => row !== undefined && !row.deleted);
   }
 
+  /**
+   * Checks that `projectId`'s media slots and media store agree (see {@link MediaProblem}). Every
+   * write keeps them in step, so any problem means a bug or damaged data. Reads no file bytes.
+   */
+  async check(projectId: string): Promise<MediaProblem[]> {
+    const { db, classes } = this.#context;
+    return db.transaction('r', db.records, db.media, db.blobs, async () => {
+      const [records, items] = await Promise.all([
+        db.records.where('projectId').equals(projectId).toArray(),
+        db.media.where('projectId').equals(projectId).toArray(),
+      ]);
+      const byId = new Map(items.map((item) => [item.id, item]));
+      const listed = new Set<string>();
+      const problems: MediaProblem[] = [];
+      for (const record of records.filter((r) => !r.deleted)) {
+        const fields = classes.get(record.classId)?.fields ?? [];
+        for (const { path } of mediaSlotsOf(fields)) {
+          for (const mediaId of slotIds(record.data, path)) {
+            listed.add(mediaId);
+            const item = byId.get(mediaId);
+            const at = { mediaId, recordId: record.id, slotPath: path };
+            if (item === undefined) problems.push({ problem: 'missingItem', ...at });
+            else if (item.deleted) problems.push({ problem: 'removedListed', ...at });
+          }
+        }
+      }
+      const live = items.filter((item) => !item.deleted);
+      const keys = live.flatMap(blobKeysOf);
+      const stored = new Set(await db.blobs.where('key').anyOf(keys).primaryKeys());
+      for (const item of live) {
+        const at = { mediaId: item.id, recordId: item.recordId, slotPath: item.slotPath };
+        if (!listed.has(item.id)) problems.push({ problem: 'unlisted', ...at });
+        if (blobKeysOf(item).some((key) => !stored.has(key)))
+          problems.push({ problem: 'missingBlob', ...at });
+      }
+      return problems;
+    });
+  }
+
   /** Media item `id`, tombstoned or not, or `undefined`. */
   async get(id: string): Promise<MediaRow | undefined> {
     return this.#context.db.media.get(id);
@@ -236,6 +291,11 @@ export class MediaRepository {
     if (item.deleted) throw new Error(`Media item ${id} is removed`);
     return item;
   }
+}
+
+/** The blob keys of `item`: its original's and, when it has one, its thumbnail's. */
+function blobKeysOf(item: MediaRow): string[] {
+  return item.thumbKey === undefined ? [item.blobKey] : [item.blobKey, item.thumbKey];
 }
 
 /** `item` with its update stamps, by `session`, and the stamp of `path` set to `at`. */

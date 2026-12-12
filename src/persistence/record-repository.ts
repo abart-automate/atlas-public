@@ -374,8 +374,8 @@ export class RecordRepository {
   }
 
   /**
-   * Deletes a record: tombstones it (`deleted: true`, never removed) and its children at any
-   * depth, and takes them off the lists of parents that stay, in one transaction and one undo
+   * Deletes a record: tombstones it (`deleted: true`, never removed), its children at any depth
+   * and their media items (blobs kept), and takes them off the lists of parents that stay, in one transaction and one undo
    * step. Refused, with the preview, while anything else links to them (reassign or clear it
    * first), or when it has children and `withChildren` is not set, so children never go unseen.
    * Show {@link LinkQueries.deletePreview} first (DECISIONS › Delete rules).
@@ -401,6 +401,21 @@ export class RecordRepository {
         await this.#change(records, changes, id, TOMBSTONE_PATH, () => true, at);
       }
       await this.#rewrite(records, changes, preview.unlisted, undefined, at);
+      // Their media goes with them, in the same step, so undo brings it back too.
+      const deletedIds = preview.deleted.map(({ id }) => id);
+      const media = (await db.media.where('recordId').anyOf(deletedIds).toArray())
+        .filter((item) => !item.deleted)
+        .map((item) => ({ ...touchedMedia(item, session, at, TOMBSTONE_PATH), deleted: true }));
+      for (const item of media) {
+        changes.push({
+          store: 'media',
+          recordId: item.id,
+          path: TOMBSTONE_PATH,
+          before: false,
+          after: true,
+        });
+      }
+      await db.media.bulkPut(media);
       const written = [...records.values()];
       await this.#writeStep(row.projectId, written, changes, at);
       return {

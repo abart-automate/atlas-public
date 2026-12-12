@@ -318,3 +318,99 @@ describe('remove, move and caption', () => {
     ]);
   });
 });
+
+describe('summary thumbnail', () => {
+  it('follows the first image with a thumbnail through adds, removes, moves and undo', async () => {
+    const { db, repository, id, ids } = await withThree();
+    const thumb = async () => (await db.summaries.get(id))?.thumbKey;
+    const items = await Promise.all(ids.map((m) => repository.media.get(m)));
+    const [a, b, c] = items.map((item) => item?.thumbKey);
+    expect(await thumb()).toBe(a);
+    await repository.media.move(ids[2] ?? '', 0);
+    expect(await thumb()).toBe(c);
+    await repository.media.remove(ids[2] ?? '');
+    expect(await thumb()).toBe(a);
+    await repository.media.remove(ids[0] ?? '');
+    expect(await thumb()).toBe(b);
+    await repository.undo('p1');
+    expect(await thumb()).toBe(a);
+    expect(await repository.checkDerived('p1')).toEqual([]);
+  });
+
+  it('skips video and images without a thumbnail, and has none without photos', async () => {
+    const { db, repository, id } = await setup();
+    expect((await db.summaries.get(id))?.thumbKey).toBeUndefined();
+    await repository.media.add(id, 'otherMedia', {
+      file: new Blob([Uint8Array.of(1)], { type: 'video/mp4' }),
+      fileName: 'v.mp4',
+      thumbnail: new Blob([Uint8Array.of(2)], { type: 'image/jpeg' }),
+    });
+    const bare: MediaInput = { file: photo([1]).file, fileName: 'no-thumb.jpg' };
+    await repository.media.add(id, 'front', bare);
+    expect('thumbKey' in ((await db.summaries.get(id)) ?? {})).toBe(false);
+    const later = await repository.media.add(id, 'otherMedia', photo([2]));
+    expect((await db.summaries.get(id))?.thumbKey).toBe(later.ok ? later.item.thumbKey : 'x');
+  });
+
+  it('is rebuilt by the derived check when it drifts', async () => {
+    const { db, repository, id } = await withThree();
+    await db.summaries.update(id, { thumbKey: 'stale' });
+    expect(await repository.checkDerived('p1')).toEqual([
+      { store: 'summaries', id, problem: 'different' },
+    ]);
+    await repository.checkDerived('p1', { repair: true });
+    expect(await repository.checkDerived('p1')).toEqual([]);
+  });
+});
+
+describe('deleting a record', () => {
+  it('tombstones its media in the same step; undo restores record and media together', async () => {
+    const { db, repository, id, ids, names } = await withThree();
+    await repository.media.remove(ids[1] ?? '');
+    const deleted = await repository.delete(id);
+    expect(deleted.ok).toBe(true);
+    const items = await db.media.toArray();
+    expect(items.every((item) => item.deleted)).toBe(true);
+    expect(await db.blobs.count()).toBe(6);
+    expect(await repository.media.check('p1')).toEqual([]);
+
+    await repository.undo('p1');
+    expect((await repository.get(id))?.deleted).toBe(false);
+    expect(await names()).toEqual(['a.jpg', 'c.jpg']);
+    expect((await repository.media.get(ids[1] ?? ''))?.deleted).toBe(true);
+    expect(await repository.media.check('p1')).toEqual([]);
+  });
+});
+
+describe('MediaRepository.check', () => {
+  it('finds nothing wrong after normal use', async () => {
+    const { repository, ids } = await withThree();
+    await repository.media.remove(ids[0] ?? '');
+    await repository.undo('p1');
+    await repository.undo('p1');
+    expect(await repository.media.check('p1')).toEqual([]);
+  });
+
+  it('finds every kind of break', async () => {
+    const { db, repository, id, ids } = await withThree();
+    const [a = '', b = '', c = ''] = ids;
+    const itemA = await repository.media.get(a);
+    const itemC = await repository.media.get(c);
+    // A listed item gone, a listed item tombstoned behind the slot's back, an unlisted live item,
+    // and a live item whose original is missing.
+    await db.media.delete(a);
+    await db.media.update(b, { deleted: true });
+    await db.records.update(id, { data: { ...(await repository.get(id))?.data, front: [a, b] } });
+    await db.blobs.delete(itemC?.blobKey ?? '');
+    const problems = await repository.media.check('p1');
+    expect(problems.map((p) => [p.problem, p.mediaId]).sort()).toEqual(
+      [
+        ['missingItem', a],
+        ['removedListed', b],
+        ['unlisted', c],
+        ['missingBlob', c],
+      ].sort(),
+    );
+    expect(itemA).toBeDefined();
+  });
+});

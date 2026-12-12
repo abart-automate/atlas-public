@@ -4,7 +4,8 @@
  * regenerated once committed: they are what a real device holds.
  *
  * - `database-v<N>.json`: every store of a database at version N (`scripts/make-database-fixture.ts`
- *   writes one for the current version; commit it before the next version is added).
+ *   writes one for the current version; commit it before the next version is added). Blobs are
+ *   written as `{ "$blob": base64, "type": mime }` and read back as Blobs.
  * - `classes/<classId>.v<N>.json`: record data samples of a class at version N, kept when the
  *   class's version is bumped.
  *
@@ -87,7 +88,7 @@ function databaseFixture(value: unknown): DatabaseFixture {
   const stores: Record<string, readonly unknown[]> = {};
   for (const [name, rows] of Object.entries(value['stores'])) {
     if (!Array.isArray(rows)) throw new Error(`Store ${name} of a fixture must be a list`);
-    stores[name] = rows;
+    stores[name] = rows.map(withBlobs);
   }
   return { version: value['version'], stores };
 }
@@ -100,6 +101,17 @@ function classFixture(path: string, value: unknown): ClassFixture {
     throw new Error(`${path} must be a list of record data objects`);
   }
   return { classId: match[1], version: Number(match[2]), samples: value };
+}
+
+/** `value` with every `{ $blob, type }` turned back into the Blob it stands for. */
+function withBlobs(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withBlobs);
+  if (!isObject(value)) return value;
+  const { $blob: base64, type } = value;
+  if (typeof base64 === 'string' && typeof type === 'string' && Object.keys(value).length === 2) {
+    return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type });
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, withBlobs(inner)]));
 }
 
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {

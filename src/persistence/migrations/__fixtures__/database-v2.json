@@ -1,0 +1,1189 @@
+{
+  "version": 2,
+  "stores": {
+    "records": [
+      {
+        "id": "0193a000-0000-7000-8000-000000000001",
+        "projectId": "fixture-project",
+        "classId": "area",
+        "schemaVersion": 1,
+        "data": {
+          "name": "Plant"
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:01:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:01:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "name": "2026-12-01T08:01:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000002",
+        "projectId": "fixture-project",
+        "classId": "area",
+        "schemaVersion": 1,
+        "data": {
+          "name": "Line 1",
+          "parentArea": ["0193a000-0000-7000-8000-000000000001"]
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:02:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:02:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "name": "2026-12-01T08:02:00.000Z",
+          "parentArea": "2026-12-01T08:02:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000003",
+        "projectId": "fixture-project",
+        "classId": "panel",
+        "schemaVersion": 1,
+        "data": {
+          "name": "MCC-1",
+          "area": ["0193a000-0000-7000-8000-000000000002"],
+          "doorsClosed": [
+            "0193a000-0000-7000-8000-000000000016",
+            "0193a000-0000-7000-8000-000000000020"
+          ],
+          "otherMedia": ["0193a000-0000-7000-8000-000000000025"]
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:03:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:27:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "area": "2026-12-01T08:03:00.000Z",
+          "name": "2026-12-01T08:03:00.000Z",
+          "doorsClosed": "2026-12-01T08:22:00.000Z",
+          "otherMedia": "2026-12-01T08:27:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000004",
+        "projectId": "fixture-project",
+        "classId": "network",
+        "schemaVersion": 1,
+        "data": {
+          "name": "Plant LAN",
+          "area": ["0193a000-0000-7000-8000-000000000001"],
+          "protocol": "ethernet",
+          "protocolConfig": {
+            "ethernet": {
+              "vlanId": {
+                "value": 10
+              },
+              "subnetMask": "255.255.255.0",
+              "gateway": "192.168.10.1"
+            }
+          }
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:04:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:04:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "area": "2026-12-01T08:04:00.000Z",
+          "name": "2026-12-01T08:04:00.000Z",
+          "protocol": "2026-12-01T08:04:00.000Z",
+          "protocolConfig.ethernet.vlanId": "2026-12-01T08:04:00.000Z",
+          "protocolConfig.ethernet.subnetMask": "2026-12-01T08:04:00.000Z",
+          "protocolConfig.ethernet.gateway": "2026-12-01T08:04:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000005",
+        "projectId": "fixture-project",
+        "classId": "network",
+        "schemaVersion": 1,
+        "data": {
+          "name": "DH+ 1",
+          "area": ["0193a000-0000-7000-8000-000000000002"],
+          "protocol": "dhPlus",
+          "protocolConfig": {
+            "dhPlus": {
+              "baud": "57.6k"
+            }
+          }
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:05:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:05:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "area": "2026-12-01T08:05:00.000Z",
+          "name": "2026-12-01T08:05:00.000Z",
+          "protocol": "2026-12-01T08:05:00.000Z",
+          "protocolConfig.dhPlus.baud": "2026-12-01T08:05:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000006",
+        "projectId": "fixture-project",
+        "classId": "device",
+        "schemaVersion": 1,
+        "data": {
+          "name": "VFD-101",
+          "area": ["0193a000-0000-7000-8000-000000000002"],
+          "panel": ["0193a000-0000-7000-8000-000000000003"],
+          "ports": [
+            {
+              "id": "p-e1",
+              "number": "1",
+              "networkId": "0193a000-0000-7000-8000-000000000004",
+              "params": {
+                "ipAddress": "192.168.10.21"
+              }
+            }
+          ],
+          "manufacturer": "Acme",
+          "otherMedia": ["0193a000-0000-7000-8000-000000000029"],
+          "deviceFront": []
+        },
+        "userData": {
+          "assetTag": "A-0001"
+        },
+        "createdAt": "2026-12-01T08:06:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:35:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "area": "2026-12-01T08:06:00.000Z",
+          "panel": "2026-12-01T08:06:00.000Z",
+          "name": "2026-12-01T08:06:00.000Z",
+          "ports": "2026-12-01T08:06:00.000Z",
+          "userData.assetTag": "2026-12-01T08:06:00.000Z",
+          "manufacturer": "2026-12-01T08:11:00.000Z",
+          "otherMedia": "2026-12-01T08:30:00.000Z",
+          "deviceFront": "2026-12-01T08:35:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000007",
+        "projectId": "fixture-project",
+        "classId": "card",
+        "schemaVersion": 1,
+        "data": {
+          "name": "ENBT",
+          "type": "network",
+          "ports": [
+            {
+              "id": "p-c1",
+              "number": "1",
+              "networkId": "0193a000-0000-7000-8000-000000000004",
+              "params": {
+                "ipAddress": "192.168.10.30"
+              }
+            }
+          ]
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:07:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:07:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "type": "2026-12-01T08:07:00.000Z",
+          "name": "2026-12-01T08:07:00.000Z",
+          "ports": "2026-12-01T08:07:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000008",
+        "projectId": "fixture-project",
+        "classId": "card",
+        "schemaVersion": 1,
+        "data": {
+          "name": "IB16",
+          "type": "io",
+          "ioType": "digital"
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:08:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:08:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "type": "2026-12-01T08:08:00.000Z",
+          "name": "2026-12-01T08:08:00.000Z",
+          "ioType": "2026-12-01T08:08:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000009",
+        "projectId": "fixture-project",
+        "classId": "controller",
+        "schemaVersion": 1,
+        "data": {
+          "name": "PLC-1",
+          "area": ["0193a000-0000-7000-8000-000000000002"],
+          "panel": ["0193a000-0000-7000-8000-000000000003"],
+          "cards": ["0193a000-0000-7000-8000-000000000007", "0193a000-0000-7000-8000-000000000008"]
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:09:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:09:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "area": "2026-12-01T08:09:00.000Z",
+          "panel": "2026-12-01T08:09:00.000Z",
+          "name": "2026-12-01T08:09:00.000Z",
+          "cards": "2026-12-01T08:09:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000010",
+        "projectId": "fixture-project",
+        "classId": "networkSwitch",
+        "schemaVersion": 1,
+        "data": {
+          "name": "SW-1",
+          "area": ["0193a000-0000-7000-8000-000000000002"],
+          "panel": ["0193a000-0000-7000-8000-000000000003"],
+          "switchPorts": [
+            {
+              "id": "sp-1",
+              "number": "1",
+              "vlanId": 10,
+              "link": {
+                "recordId": "0193a000-0000-7000-8000-000000000006",
+                "portId": "p-e1"
+              }
+            },
+            {
+              "id": "sp-2",
+              "number": "2",
+              "vlanId": 10,
+              "link": {
+                "recordId": "0193a000-0000-7000-8000-000000000007",
+                "portId": "p-c1"
+              }
+            }
+          ]
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:10:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:10:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "area": "2026-12-01T08:10:00.000Z",
+          "panel": "2026-12-01T08:10:00.000Z",
+          "name": "2026-12-01T08:10:00.000Z",
+          "switchPorts": "2026-12-01T08:10:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000011",
+        "projectId": "fixture-project",
+        "classId": "device",
+        "schemaVersion": 1,
+        "data": {
+          "name": "HMI-1",
+          "area": ["0193a000-0000-7000-8000-000000000002"],
+          "ports": [
+            {
+              "id": "p-d1",
+              "number": "1",
+              "networkId": "0193a000-0000-7000-8000-000000000005",
+              "params": {
+                "nodeAddress": "07"
+              }
+            }
+          ]
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:11:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:13:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "area": "2026-12-01T08:11:00.000Z",
+          "name": "2026-12-01T08:13:00.000Z",
+          "ports": "2026-12-01T08:11:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000014",
+        "projectId": "fixture-project",
+        "classId": "device",
+        "schemaVersion": 1,
+        "data": {
+          "name": "Spare",
+          "area": ["0193a000-0000-7000-8000-000000000002"]
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:14:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:14:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "area": "2026-12-01T08:14:00.000Z",
+          "name": "2026-12-01T08:14:00.000Z",
+          "deleted": "2026-12-01T08:14:00.000Z"
+        },
+        "deleted": true
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000037",
+        "projectId": "fixture-project",
+        "classId": "device",
+        "schemaVersion": 1,
+        "data": {
+          "name": "Spare 2",
+          "area": ["0193a000-0000-7000-8000-000000000002"],
+          "deviceFront": ["0193a000-0000-7000-8000-000000000038"]
+        },
+        "userData": {},
+        "createdAt": "2026-12-01T08:37:00.000Z",
+        "createdBy": "Fixture Tech",
+        "updatedAt": "2026-12-01T08:41:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "area": "2026-12-01T08:37:00.000Z",
+          "name": "2026-12-01T08:37:00.000Z",
+          "deviceFront": "2026-12-01T08:40:00.000Z",
+          "deleted": "2026-12-01T08:41:00.000Z"
+        },
+        "deleted": true
+      }
+    ],
+    "summaries": [
+      {
+        "id": "0193a000-0000-7000-8000-000000000001",
+        "projectId": "fixture-project",
+        "classId": "area",
+        "name": "Plant",
+        "completion": {
+          "done": 1,
+          "total": 1
+        },
+        "columns": {}
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000002",
+        "projectId": "fixture-project",
+        "classId": "area",
+        "name": "Line 1",
+        "completion": {
+          "done": 1,
+          "total": 1
+        },
+        "columns": {}
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000003",
+        "projectId": "fixture-project",
+        "classId": "panel",
+        "name": "MCC-1",
+        "areaId": "0193a000-0000-7000-8000-000000000002",
+        "completion": {
+          "done": 3,
+          "total": 12
+        },
+        "thumbKey": "0193a000-0000-7000-8000-000000000018",
+        "columns": {}
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000004",
+        "projectId": "fixture-project",
+        "classId": "network",
+        "name": "Plant LAN",
+        "areaId": "0193a000-0000-7000-8000-000000000001",
+        "completion": {
+          "done": 4,
+          "total": 4
+        },
+        "columns": {}
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000005",
+        "projectId": "fixture-project",
+        "classId": "network",
+        "name": "DH+ 1",
+        "areaId": "0193a000-0000-7000-8000-000000000002",
+        "completion": {
+          "done": 4,
+          "total": 4
+        },
+        "columns": {}
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000006",
+        "projectId": "fixture-project",
+        "classId": "device",
+        "name": "VFD-101",
+        "areaId": "0193a000-0000-7000-8000-000000000002",
+        "panelId": "0193a000-0000-7000-8000-000000000003",
+        "completion": {
+          "done": 4,
+          "total": 8
+        },
+        "columns": {
+          "area": ["0193a000-0000-7000-8000-000000000002"],
+          "manufacturer": "Acme"
+        }
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000007",
+        "projectId": "fixture-project",
+        "classId": "card",
+        "name": "ENBT",
+        "areaId": "0193a000-0000-7000-8000-000000000002",
+        "panelId": "0193a000-0000-7000-8000-000000000003",
+        "parentId": "0193a000-0000-7000-8000-000000000009",
+        "completion": {
+          "done": 3,
+          "total": 7
+        },
+        "columns": {}
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000008",
+        "projectId": "fixture-project",
+        "classId": "card",
+        "name": "IB16",
+        "areaId": "0193a000-0000-7000-8000-000000000002",
+        "panelId": "0193a000-0000-7000-8000-000000000003",
+        "parentId": "0193a000-0000-7000-8000-000000000009",
+        "completion": {
+          "done": 3,
+          "total": 7
+        },
+        "columns": {}
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000009",
+        "projectId": "fixture-project",
+        "classId": "controller",
+        "name": "PLC-1",
+        "areaId": "0193a000-0000-7000-8000-000000000002",
+        "panelId": "0193a000-0000-7000-8000-000000000003",
+        "completion": {
+          "done": 10,
+          "total": 21
+        },
+        "columns": {}
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000010",
+        "projectId": "fixture-project",
+        "classId": "networkSwitch",
+        "name": "SW-1",
+        "areaId": "0193a000-0000-7000-8000-000000000002",
+        "panelId": "0193a000-0000-7000-8000-000000000003",
+        "completion": {
+          "done": 4,
+          "total": 9
+        },
+        "columns": {}
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000011",
+        "projectId": "fixture-project",
+        "classId": "device",
+        "name": "HMI-1",
+        "areaId": "0193a000-0000-7000-8000-000000000002",
+        "completion": {
+          "done": 2,
+          "total": 8
+        },
+        "columns": {
+          "area": ["0193a000-0000-7000-8000-000000000002"]
+        }
+      }
+    ],
+    "links": [
+      {
+        "kind": "reference",
+        "fromPath": "parentArea",
+        "toRecordId": "0193a000-0000-7000-8000-000000000001",
+        "id": "0193a000-0000-7000-8000-000000000002|parentArea||0193a000-0000-7000-8000-000000000001|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000002"
+      },
+      {
+        "kind": "reference",
+        "fromPath": "area",
+        "toRecordId": "0193a000-0000-7000-8000-000000000002",
+        "id": "0193a000-0000-7000-8000-000000000003|area||0193a000-0000-7000-8000-000000000002|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000003"
+      },
+      {
+        "kind": "reference",
+        "fromPath": "area",
+        "toRecordId": "0193a000-0000-7000-8000-000000000001",
+        "id": "0193a000-0000-7000-8000-000000000004|area||0193a000-0000-7000-8000-000000000001|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000004"
+      },
+      {
+        "kind": "reference",
+        "fromPath": "area",
+        "toRecordId": "0193a000-0000-7000-8000-000000000002",
+        "id": "0193a000-0000-7000-8000-000000000005|area||0193a000-0000-7000-8000-000000000002|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000005"
+      },
+      {
+        "kind": "reference",
+        "fromPath": "area",
+        "toRecordId": "0193a000-0000-7000-8000-000000000002",
+        "id": "0193a000-0000-7000-8000-000000000006|area||0193a000-0000-7000-8000-000000000002|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000006"
+      },
+      {
+        "kind": "reference",
+        "fromPath": "panel",
+        "toRecordId": "0193a000-0000-7000-8000-000000000003",
+        "id": "0193a000-0000-7000-8000-000000000006|panel||0193a000-0000-7000-8000-000000000003|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000006"
+      },
+      {
+        "kind": "portNetwork",
+        "fromPath": "ports",
+        "fromRowId": "p-e1",
+        "toRecordId": "0193a000-0000-7000-8000-000000000004",
+        "id": "0193a000-0000-7000-8000-000000000006|ports|p-e1|0193a000-0000-7000-8000-000000000004|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000006"
+      },
+      {
+        "kind": "portNetwork",
+        "fromPath": "ports",
+        "fromRowId": "p-c1",
+        "toRecordId": "0193a000-0000-7000-8000-000000000004",
+        "id": "0193a000-0000-7000-8000-000000000007|ports|p-c1|0193a000-0000-7000-8000-000000000004|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000007"
+      },
+      {
+        "kind": "reference",
+        "fromPath": "area",
+        "toRecordId": "0193a000-0000-7000-8000-000000000002",
+        "id": "0193a000-0000-7000-8000-000000000009|area||0193a000-0000-7000-8000-000000000002|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000009"
+      },
+      {
+        "kind": "children",
+        "fromPath": "cards",
+        "toRecordId": "0193a000-0000-7000-8000-000000000007",
+        "id": "0193a000-0000-7000-8000-000000000009|cards||0193a000-0000-7000-8000-000000000007|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000009"
+      },
+      {
+        "kind": "children",
+        "fromPath": "cards",
+        "toRecordId": "0193a000-0000-7000-8000-000000000008",
+        "id": "0193a000-0000-7000-8000-000000000009|cards||0193a000-0000-7000-8000-000000000008|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000009"
+      },
+      {
+        "kind": "reference",
+        "fromPath": "panel",
+        "toRecordId": "0193a000-0000-7000-8000-000000000003",
+        "id": "0193a000-0000-7000-8000-000000000009|panel||0193a000-0000-7000-8000-000000000003|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000009"
+      },
+      {
+        "kind": "reference",
+        "fromPath": "area",
+        "toRecordId": "0193a000-0000-7000-8000-000000000002",
+        "id": "0193a000-0000-7000-8000-000000000010|area||0193a000-0000-7000-8000-000000000002|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000010"
+      },
+      {
+        "kind": "reference",
+        "fromPath": "panel",
+        "toRecordId": "0193a000-0000-7000-8000-000000000003",
+        "id": "0193a000-0000-7000-8000-000000000010|panel||0193a000-0000-7000-8000-000000000003|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000010"
+      },
+      {
+        "kind": "switchPort",
+        "fromPath": "switchPorts",
+        "fromRowId": "sp-1",
+        "toRecordId": "0193a000-0000-7000-8000-000000000006",
+        "toPortId": "p-e1",
+        "id": "0193a000-0000-7000-8000-000000000010|switchPorts|sp-1|0193a000-0000-7000-8000-000000000006|p-e1",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000010"
+      },
+      {
+        "kind": "switchPort",
+        "fromPath": "switchPorts",
+        "fromRowId": "sp-2",
+        "toRecordId": "0193a000-0000-7000-8000-000000000007",
+        "toPortId": "p-c1",
+        "id": "0193a000-0000-7000-8000-000000000010|switchPorts|sp-2|0193a000-0000-7000-8000-000000000007|p-c1",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000010"
+      },
+      {
+        "kind": "reference",
+        "fromPath": "area",
+        "toRecordId": "0193a000-0000-7000-8000-000000000002",
+        "id": "0193a000-0000-7000-8000-000000000011|area||0193a000-0000-7000-8000-000000000002|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000011"
+      },
+      {
+        "kind": "portNetwork",
+        "fromPath": "ports",
+        "fromRowId": "p-d1",
+        "toRecordId": "0193a000-0000-7000-8000-000000000005",
+        "id": "0193a000-0000-7000-8000-000000000011|ports|p-d1|0193a000-0000-7000-8000-000000000005|",
+        "projectId": "fixture-project",
+        "fromRecordId": "0193a000-0000-7000-8000-000000000011"
+      }
+    ],
+    "rollups": [
+      {
+        "scopeId": "0193a000-0000-7000-8000-000000000001",
+        "projectId": "fixture-project",
+        "counts": {
+          "network": 2,
+          "panel": 1,
+          "device": 2,
+          "card": 2,
+          "controller": 1,
+          "networkSwitch": 1
+        },
+        "completion": {
+          "done": 31,
+          "total": 66
+        }
+      },
+      {
+        "scopeId": "0193a000-0000-7000-8000-000000000002",
+        "projectId": "fixture-project",
+        "counts": {
+          "panel": 1,
+          "network": 1,
+          "device": 2,
+          "card": 2,
+          "controller": 1,
+          "networkSwitch": 1
+        },
+        "completion": {
+          "done": 27,
+          "total": 62
+        }
+      },
+      {
+        "scopeId": "0193a000-0000-7000-8000-000000000003",
+        "projectId": "fixture-project",
+        "counts": {
+          "device": 1,
+          "card": 2,
+          "controller": 1,
+          "networkSwitch": 1
+        },
+        "completion": {
+          "done": 18,
+          "total": 38
+        }
+      },
+      {
+        "scopeId": "fixture-project",
+        "projectId": "fixture-project",
+        "counts": {
+          "area": 2,
+          "card": 2,
+          "controller": 1,
+          "device": 2,
+          "network": 2,
+          "networkSwitch": 1,
+          "panel": 1
+        },
+        "completion": {
+          "done": 33,
+          "total": 68
+        }
+      }
+    ],
+    "history": [
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000012",
+        "recordId": "0193a000-0000-7000-8000-000000000006",
+        "fieldPath": "manufacturer",
+        "after": "Acme",
+        "at": "2026-12-01T08:11:00.000Z",
+        "seq": 1
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000015",
+        "recordId": "0193a000-0000-7000-8000-000000000014",
+        "fieldPath": "deleted",
+        "before": false,
+        "after": true,
+        "at": "2026-12-01T08:14:00.000Z",
+        "seq": 3
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000019",
+        "store": "media",
+        "recordId": "0193a000-0000-7000-8000-000000000016",
+        "fieldPath": "deleted",
+        "before": true,
+        "after": false,
+        "at": "2026-12-01T08:18:00.000Z",
+        "seq": 4
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000019",
+        "recordId": "0193a000-0000-7000-8000-000000000003",
+        "fieldPath": "doorsClosed",
+        "after": ["0193a000-0000-7000-8000-000000000016"],
+        "at": "2026-12-01T08:18:00.000Z",
+        "seq": 5
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000023",
+        "store": "media",
+        "recordId": "0193a000-0000-7000-8000-000000000020",
+        "fieldPath": "deleted",
+        "before": true,
+        "after": false,
+        "at": "2026-12-01T08:22:00.000Z",
+        "seq": 6
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000023",
+        "recordId": "0193a000-0000-7000-8000-000000000003",
+        "fieldPath": "doorsClosed",
+        "before": ["0193a000-0000-7000-8000-000000000016"],
+        "after": ["0193a000-0000-7000-8000-000000000016", "0193a000-0000-7000-8000-000000000020"],
+        "at": "2026-12-01T08:22:00.000Z",
+        "seq": 7
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000024",
+        "store": "media",
+        "recordId": "0193a000-0000-7000-8000-000000000020",
+        "fieldPath": "caption",
+        "before": "",
+        "after": "Left door",
+        "at": "2026-12-01T08:23:00.000Z",
+        "seq": 8
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000028",
+        "store": "media",
+        "recordId": "0193a000-0000-7000-8000-000000000025",
+        "fieldPath": "deleted",
+        "before": true,
+        "after": false,
+        "at": "2026-12-01T08:27:00.000Z",
+        "seq": 9
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000028",
+        "recordId": "0193a000-0000-7000-8000-000000000003",
+        "fieldPath": "otherMedia",
+        "after": ["0193a000-0000-7000-8000-000000000025"],
+        "at": "2026-12-01T08:27:00.000Z",
+        "seq": 10
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000031",
+        "store": "media",
+        "recordId": "0193a000-0000-7000-8000-000000000029",
+        "fieldPath": "deleted",
+        "before": true,
+        "after": false,
+        "at": "2026-12-01T08:30:00.000Z",
+        "seq": 11
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000031",
+        "recordId": "0193a000-0000-7000-8000-000000000006",
+        "fieldPath": "otherMedia",
+        "after": ["0193a000-0000-7000-8000-000000000029"],
+        "at": "2026-12-01T08:30:00.000Z",
+        "seq": 12
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000035",
+        "store": "media",
+        "recordId": "0193a000-0000-7000-8000-000000000032",
+        "fieldPath": "deleted",
+        "before": true,
+        "after": false,
+        "at": "2026-12-01T08:34:00.000Z",
+        "seq": 13
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000035",
+        "recordId": "0193a000-0000-7000-8000-000000000006",
+        "fieldPath": "deviceFront",
+        "after": ["0193a000-0000-7000-8000-000000000032"],
+        "at": "2026-12-01T08:34:00.000Z",
+        "seq": 14
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000036",
+        "store": "media",
+        "recordId": "0193a000-0000-7000-8000-000000000032",
+        "fieldPath": "deleted",
+        "before": false,
+        "after": true,
+        "at": "2026-12-01T08:35:00.000Z",
+        "seq": 15
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000036",
+        "recordId": "0193a000-0000-7000-8000-000000000006",
+        "fieldPath": "deviceFront",
+        "before": ["0193a000-0000-7000-8000-000000000032"],
+        "after": [],
+        "at": "2026-12-01T08:35:00.000Z",
+        "seq": 16
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000041",
+        "store": "media",
+        "recordId": "0193a000-0000-7000-8000-000000000038",
+        "fieldPath": "deleted",
+        "before": true,
+        "after": false,
+        "at": "2026-12-01T08:40:00.000Z",
+        "seq": 17
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000041",
+        "recordId": "0193a000-0000-7000-8000-000000000037",
+        "fieldPath": "deviceFront",
+        "after": ["0193a000-0000-7000-8000-000000000038"],
+        "at": "2026-12-01T08:40:00.000Z",
+        "seq": 18
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000042",
+        "recordId": "0193a000-0000-7000-8000-000000000037",
+        "fieldPath": "deleted",
+        "before": false,
+        "after": true,
+        "at": "2026-12-01T08:41:00.000Z",
+        "seq": 19
+      },
+      {
+        "projectId": "fixture-project",
+        "step": "0193a000-0000-7000-8000-000000000042",
+        "store": "media",
+        "recordId": "0193a000-0000-7000-8000-000000000038",
+        "fieldPath": "deleted",
+        "before": false,
+        "after": true,
+        "at": "2026-12-01T08:41:00.000Z",
+        "seq": 20
+      }
+    ],
+    "settings": [
+      {
+        "key": "listColumns",
+        "value": {
+          "device": ["area", "manufacturer"]
+        }
+      },
+      {
+        "key": "requiredOverrides",
+        "value": {
+          "panel.location": {
+            "required": true
+          }
+        }
+      }
+    ],
+    "userAttributes": [
+      {
+        "classId": "device",
+        "attributes": [
+          {
+            "id": "assetTag",
+            "label": "Asset tag",
+            "type": "text"
+          }
+        ]
+      }
+    ],
+    "media": [
+      {
+        "id": "0193a000-0000-7000-8000-000000000016",
+        "projectId": "fixture-project",
+        "recordId": "0193a000-0000-7000-8000-000000000003",
+        "slotPath": "doorsClosed",
+        "kind": "image",
+        "mime": "image/jpeg",
+        "fileName": "IMG_0001.JPG",
+        "bytes": 6,
+        "width": 4032,
+        "height": 3024,
+        "orientation": 6,
+        "capturedAt": "2026-11-30T09:14:03+01:00",
+        "capturedBy": "Fixture Tech",
+        "caption": "",
+        "blobKey": "0193a000-0000-7000-8000-000000000017",
+        "thumbKey": "0193a000-0000-7000-8000-000000000018",
+        "createdAt": "2026-12-01T08:18:00.000Z",
+        "updatedAt": "2026-12-01T08:18:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {},
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000020",
+        "projectId": "fixture-project",
+        "recordId": "0193a000-0000-7000-8000-000000000003",
+        "slotPath": "doorsClosed",
+        "kind": "image",
+        "mime": "image/jpeg",
+        "fileName": "IMG_0002.JPG",
+        "bytes": 3,
+        "capturedAt": "2026-12-01T08:22:00.000Z",
+        "capturedBy": "Fixture Tech",
+        "caption": "Left door",
+        "blobKey": "0193a000-0000-7000-8000-000000000021",
+        "thumbKey": "0193a000-0000-7000-8000-000000000022",
+        "createdAt": "2026-12-01T08:22:00.000Z",
+        "updatedAt": "2026-12-01T08:23:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "caption": "2026-12-01T08:23:00.000Z"
+        },
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000025",
+        "projectId": "fixture-project",
+        "recordId": "0193a000-0000-7000-8000-000000000003",
+        "slotPath": "otherMedia",
+        "kind": "video",
+        "mime": "video/quicktime",
+        "fileName": "walkdown.mov",
+        "bytes": 4,
+        "width": 1920,
+        "height": 1080,
+        "durationSec": 31.5,
+        "capturedAt": "2026-12-01T08:27:00.000Z",
+        "capturedBy": "Fixture Tech",
+        "caption": "",
+        "blobKey": "0193a000-0000-7000-8000-000000000026",
+        "thumbKey": "0193a000-0000-7000-8000-000000000027",
+        "createdAt": "2026-12-01T08:27:00.000Z",
+        "updatedAt": "2026-12-01T08:27:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {},
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000029",
+        "projectId": "fixture-project",
+        "recordId": "0193a000-0000-7000-8000-000000000006",
+        "slotPath": "otherMedia",
+        "kind": "audio",
+        "mime": "audio/mp4",
+        "fileName": "memo.m4a",
+        "bytes": 3,
+        "durationSec": 8,
+        "capturedAt": "2026-12-01T08:30:00.000Z",
+        "capturedBy": "Fixture Tech",
+        "caption": "",
+        "blobKey": "0193a000-0000-7000-8000-000000000030",
+        "createdAt": "2026-12-01T08:30:00.000Z",
+        "updatedAt": "2026-12-01T08:30:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {},
+        "deleted": false
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000032",
+        "projectId": "fixture-project",
+        "recordId": "0193a000-0000-7000-8000-000000000006",
+        "slotPath": "deviceFront",
+        "kind": "image",
+        "mime": "image/heic",
+        "fileName": "IMG_0003.HEIC",
+        "bytes": 3,
+        "capturedAt": "2026-12-01T08:34:00.000Z",
+        "capturedBy": "Fixture Tech",
+        "caption": "",
+        "blobKey": "0193a000-0000-7000-8000-000000000033",
+        "thumbKey": "0193a000-0000-7000-8000-000000000034",
+        "createdAt": "2026-12-01T08:34:00.000Z",
+        "updatedAt": "2026-12-01T08:35:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "deleted": "2026-12-01T08:35:00.000Z"
+        },
+        "deleted": true
+      },
+      {
+        "id": "0193a000-0000-7000-8000-000000000038",
+        "projectId": "fixture-project",
+        "recordId": "0193a000-0000-7000-8000-000000000037",
+        "slotPath": "deviceFront",
+        "kind": "image",
+        "mime": "image/jpeg",
+        "fileName": "IMG_0004.JPG",
+        "bytes": 3,
+        "capturedAt": "2026-12-01T08:40:00.000Z",
+        "capturedBy": "Fixture Tech",
+        "caption": "",
+        "blobKey": "0193a000-0000-7000-8000-000000000039",
+        "thumbKey": "0193a000-0000-7000-8000-000000000040",
+        "createdAt": "2026-12-01T08:40:00.000Z",
+        "updatedAt": "2026-12-01T08:41:00.000Z",
+        "updatedBy": "Fixture Tech",
+        "deviceId": "fixture-device",
+        "stamps": {
+          "deleted": "2026-12-01T08:41:00.000Z"
+        },
+        "deleted": true
+      }
+    ],
+    "blobs": [
+      {
+        "key": "0193a000-0000-7000-8000-000000000017",
+        "blob": {
+          "$blob": "/9j/4QEC",
+          "type": "image/jpeg"
+        }
+      },
+      {
+        "key": "0193a000-0000-7000-8000-000000000018",
+        "blob": {
+          "$blob": "/9gB",
+          "type": "image/jpeg"
+        }
+      },
+      {
+        "key": "0193a000-0000-7000-8000-000000000021",
+        "blob": {
+          "$blob": "/9gD",
+          "type": "image/jpeg"
+        }
+      },
+      {
+        "key": "0193a000-0000-7000-8000-000000000022",
+        "blob": {
+          "$blob": "/9gB",
+          "type": "image/jpeg"
+        }
+      },
+      {
+        "key": "0193a000-0000-7000-8000-000000000026",
+        "blob": {
+          "$blob": "AAAAGA==",
+          "type": "video/quicktime"
+        }
+      },
+      {
+        "key": "0193a000-0000-7000-8000-000000000027",
+        "blob": {
+          "$blob": "/9gB",
+          "type": "image/jpeg"
+        }
+      },
+      {
+        "key": "0193a000-0000-7000-8000-000000000030",
+        "blob": {
+          "$blob": "AQID",
+          "type": "audio/mp4"
+        }
+      },
+      {
+        "key": "0193a000-0000-7000-8000-000000000033",
+        "blob": {
+          "$blob": "/9gE",
+          "type": "image/heic"
+        }
+      },
+      {
+        "key": "0193a000-0000-7000-8000-000000000034",
+        "blob": {
+          "$blob": "/9gB",
+          "type": "image/jpeg"
+        }
+      },
+      {
+        "key": "0193a000-0000-7000-8000-000000000039",
+        "blob": {
+          "$blob": "/9gF",
+          "type": "image/jpeg"
+        }
+      },
+      {
+        "key": "0193a000-0000-7000-8000-000000000040",
+        "blob": {
+          "$blob": "/9gB",
+          "type": "image/jpeg"
+        }
+      }
+    ]
+  }
+}

@@ -29,7 +29,7 @@ export interface SummaryRow {
   readonly parentId?: string;
   /** Required items done and in total; a parent's include its children's. */
   readonly completion: Completion;
-  /** Key of the record's first photo thumbnail; empty until media arrives (Phase 3). */
+  /** Key of the thumbnail lists show: the first image's (DECISIONS › Summary thumbnail). */
   readonly thumbKey?: string;
   /** Values of the class's chosen list columns, keyed by field path. */
   readonly columns: Readonly<Record<string, unknown>>;
