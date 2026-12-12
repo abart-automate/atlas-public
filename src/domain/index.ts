@@ -41,3 +41,4 @@ export * from './media/media-slots.ts';
 export * from './media/exif.ts';
 export * from './text/natural-sort.ts';
 export * from './relationships/export-scope.ts';
+export * from './media/export-size.ts';
