@@ -7,6 +7,7 @@ import {
   SAMPLE_DETAILS,
 } from './__fixtures__/sample-export.ts';
 import { jsonExport } from './json-export.ts';
+import { crc32 } from './zip/crc32.ts';
 import { readImport, type ImportRead, type PickedFile, type ReadImport } from './read-import.ts';
 import { zipExport } from './zip-export.ts';
 
@@ -166,5 +167,83 @@ describe('readImport: ZIP', () => {
     expect(
       problemsOf(await readImport([{ name: 'p.zip', blob: new Blob([noManifest as BlobPart]) }])),
     ).toEqual(['p.zip: The manifest or data is missing from the last part']);
+  });
+});
+
+describe('readImport: the last part’s manifest and data', () => {
+  /** A one-part export made by hand, with a correct part index over `files`. */
+  function handMade(files: Record<string, string>): PickedFile {
+    const listed = Object.entries(files).map(([path, text]) => {
+      const bytes = strToU8(text);
+      return { path, bytes: bytes.length, crc32: crc32(bytes) };
+    });
+    const entries = Object.fromEntries(
+      Object.entries(files).map(([path, text]) => [path, strToU8(text)]),
+    );
+    const index = { exportId: 'e1', part: 1, last: true, files: listed };
+    const zip = zipSync({ ...entries, 'part.json': strToU8(JSON.stringify(index)) });
+    return { name: 'hand.zip', blob: new Blob([zip]) };
+  }
+
+  /** The manifest and data of the sample export, to edit. */
+  async function sample(): Promise<{ manifest: Record<string, unknown>; dataText: string }> {
+    const file = await jsonExport(sampleSnapshot(), SAMPLE_DETAILS);
+    const raw = JSON.parse(file.text) as { manifest: Record<string, unknown>; data: unknown };
+    return {
+      manifest: { ...raw.manifest, media: 'originals' },
+      dataText: JSON.stringify(raw.data),
+    };
+  }
+
+  it('refuses a manifest or data that is not JSON, or of another export', async () => {
+    const { manifest, dataText } = await sample();
+    const notJson = handMade({ 'manifest.json': '{', 'data.json': dataText });
+    expect(problemsOf(await readImport([notJson]))).toEqual([
+      'hand.zip: Damaged manifest or data (not JSON)',
+    ]);
+    const other = handMade({
+      'manifest.json': JSON.stringify({ ...manifest, exportId: 'e9' }),
+      'data.json': dataText,
+    });
+    expect(problemsOf(await readImport([other]))).toEqual([
+      'hand.zip: The manifest is from a different export',
+    ]);
+    const badShape = handMade({
+      'manifest.json': JSON.stringify({ ...manifest, counts: {} }),
+      'data.json': dataText,
+    });
+    expect(problemsOf(await readImport([badShape]))[0]).toMatch(/^hand\.zip: counts\./);
+  });
+
+  it('refuses data that does not match its checksum or its manifest', async () => {
+    const { manifest, dataText } = await sample();
+    const edited = handMade({
+      'manifest.json': JSON.stringify(manifest),
+      'data.json': dataText.replace('"VFD"', '"VFD 2"'),
+    });
+    expect(problemsOf(await readImport([edited]))).toEqual([
+      'hand.zip: Damaged: the data does not match its checksum',
+    ]);
+    const counted = { ...manifest, counts: { records: 9, mediaItems: 4, mediaFiles: 0 } };
+    const mismatched = handMade({
+      'manifest.json': JSON.stringify(counted),
+      'data.json': dataText,
+    });
+    expect(problemsOf(await readImport([mismatched]))).toEqual([
+      'hand.zip: data.records: Count differs from the manifest',
+    ]);
+  });
+
+  it('refuses media files that belong to no item, and a wrong media file count', async () => {
+    const { manifest, dataText } = await sample();
+    const stray = handMade({
+      'media/unknown.jpg': 'x',
+      'manifest.json': JSON.stringify(manifest),
+      'data.json': dataText,
+    });
+    expect(problemsOf(await readImport([stray]))).toEqual([
+      'hand.zip: media/unknown.jpg belongs to no media item',
+      'The manifest counts 0 media files, the parts hold 1',
+    ]);
   });
 });
