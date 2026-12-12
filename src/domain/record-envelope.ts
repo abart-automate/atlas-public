@@ -11,8 +11,10 @@ import { z } from 'zod';
  */
 export const TOMBSTONE_PATH = 'deleted';
 
-/** An ISO 8601 date-time, with `Z` or an offset. */
-const isoTime = z.iso.datetime({ offset: true });
+/** An ISO 8601 date-time, with `Z` or an offset: every time the app stores. */
+export const isoTimeSchema = z.iso.datetime({ offset: true });
+
+const isoTime = isoTimeSchema;
 
 /**
  * Checks a record envelope. Strict: unknown keys are rejected rather than dropped, so data from a
