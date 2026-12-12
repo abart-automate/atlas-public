@@ -9,6 +9,7 @@ import { definitionProblems } from '../fields/check-definition.ts';
 import type { FieldCondition, FieldDefinition, GroupField } from '../fields/field-definition.ts';
 import { conditionProblems } from './conditions.ts';
 import { fieldPath } from '../fields/field-type-registry.ts';
+import { TOMBSTONE_PATH } from '../record-envelope.ts';
 
 /** The top-level field ID user attribute values appear under; no class field may use it. */
 export const RESERVED_FIELD_ID = 'userData';
@@ -191,6 +192,9 @@ export function defineClass(spec: ClassSpec): ClassDefinition {
   const ids = fields.map((field) => field.id);
   if (ids.includes(RESERVED_FIELD_ID)) {
     problems.push(`field ID "${RESERVED_FIELD_ID}" is reserved for user attributes`);
+  }
+  if (ids.includes(TOMBSTONE_PATH)) {
+    problems.push(`field ID "${TOMBSTONE_PATH}" is reserved for the tombstone`);
   }
   for (const id of new Set(ids.filter((value, index) => ids.indexOf(value) !== index))) {
     problems.push(`duplicate field "${id}"`);

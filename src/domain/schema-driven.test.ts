@@ -6,6 +6,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { CLASSES } from './classes/class-registry.ts';
 import { recordCompletion } from './completion/completion.ts';
+import { TOMBSTONE_PATH } from './record-envelope.ts';
 import type { FieldDefinition, FieldType } from './fields/field-definition.ts';
 import { exportField } from './fields/field-type-registry.ts';
 import { defineClass, RESERVED_FIELD_ID, type ClassDefinition } from './schema/define-class.ts';
@@ -123,7 +124,9 @@ const addition = fc
   })
   .filter(
     ({ definition, id }) =>
-      id !== RESERVED_FIELD_ID && !definition.fields.some((field) => field.id === id),
+      id !== RESERVED_FIELD_ID &&
+      id !== TOMBSTONE_PATH &&
+      !definition.fields.some((field) => field.id === id),
   )
   .map(({ definition, sample: [shape, value], id, required }) => {
     const field: FieldDefinition = { ...shape, id, required };

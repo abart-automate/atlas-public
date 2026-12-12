@@ -16,7 +16,7 @@ import {
   valueAtPath,
   walkFields,
   type ClassDefinition,
-  type LinkKind,
+  type RecordLink,
 } from '../domain/index.ts';
 import type { AtlasDatabase, LinkRow, RecordRow, SummaryRow } from './database.ts';
 import { readableRecord, type RecordSchema } from './stored-records.ts';
@@ -76,18 +76,12 @@ export interface PickingSwitchPort {
 }
 
 /** A link to a record from another live record, with what a delete preview shows of it. */
-export interface Reference {
+export interface Reference extends RecordLink {
+  /** The linking record. */
   readonly recordId: string;
   readonly classId: string;
   /** Name of the linking record; empty when it has no summary (it cannot be read). */
   readonly recordName: string;
-  readonly kind: LinkKind;
-  /** Path of the linking field, such as `panel`, `cards`, `switchPorts` or `ports`. */
-  readonly fieldPath: string;
-  /** For a switch port or a port's Network, the port row that holds the link. */
-  readonly rowId?: string;
-  /** For a switch port, the linked port on the record. */
-  readonly portId?: string;
   /**
    * Whether it blocks deleting the record. Every link does but a parent's children link: a
    * deleted child is taken out of its parent's list instead (DECISIONS › Delete rules).
@@ -104,6 +98,16 @@ export interface RecordReferences {
    * tombstones with it (DECISIONS › Delete rules). Parents before their children.
    */
   readonly children: readonly SummaryRow[];
+}
+
+/** What deleting a record would do; it goes ahead only when nothing blocks it. */
+export interface DeletePreview {
+  /** The records it tombstones: the record, then its children at any depth. */
+  readonly deleted: readonly SummaryRow[];
+  /** Links to any of them from records that stay: each must be reassigned or cleared first. */
+  readonly blockers: readonly Reference[];
+  /** Parents that stay and list one of them as a child: they are taken out of the list. */
+  readonly unlisted: readonly Reference[];
 }
 
 /** Questions answered from the link index. */
@@ -129,30 +133,32 @@ export class LinkQueries {
    */
   async references(recordId: string): Promise<RecordReferences> {
     const db = this.#db;
+    return db.transaction('r', db.links, db.summaries, db.records, async () => ({
+      referencedBy: await referencesTo(db, [recordId]),
+      children: await descendantsOf(db, recordId),
+    }));
+  }
+
+  /**
+   * What deleting `recordId` would do: the records it tombstones (it and its children), the links
+   * to them from records that stay that block it, and the parents that stay that would list one
+   * no more (DECISIONS › Delete rules). Throws when the record is not live.
+   */
+  async deletePreview(recordId: string): Promise<DeletePreview> {
+    const db = this.#db;
     return db.transaction('r', db.links, db.summaries, db.records, async () => {
-      const incoming = (await this.linksTo(recordId)).filter((l) => l.fromRecordId !== recordId);
-      const from = await namesOf(db, [...new Set(incoming.map((l) => l.fromRecordId))]);
-      const referencedBy = incoming
-        .map((link): Reference => {
-          const source = from.get(link.fromRecordId);
-          return {
-            recordId: link.fromRecordId,
-            classId: source?.classId ?? '',
-            recordName: source?.name ?? '',
-            kind: link.kind,
-            fieldPath: link.fromPath,
-            ...(link.fromRowId === undefined ? {} : { rowId: link.fromRowId }),
-            ...(link.toPortId === undefined ? {} : { portId: link.toPortId }),
-            blocksDelete: link.kind !== 'children',
-          };
-        })
-        .sort(
-          (a, b) =>
-            a.recordName.localeCompare(b.recordName) ||
-            a.recordId.localeCompare(b.recordId) ||
-            a.fieldPath.localeCompare(b.fieldPath),
-        );
-      return { referencedBy, children: await descendantsOf(db, recordId) };
+      const record = await db.summaries.get(recordId);
+      if (record === undefined) throw new Error(`Record ${recordId} is not live`);
+      const deleted = [record, ...(await descendantsOf(db, recordId))];
+      const references = await referencesTo(
+        db,
+        deleted.map((row) => row.id),
+      );
+      return {
+        deleted,
+        blockers: references.filter((ref) => ref.blocksDelete),
+        unlisted: references.filter((ref) => !ref.blocksDelete),
+      };
     });
   }
 
@@ -235,6 +241,43 @@ export class LinkQueries {
         );
     });
   }
+}
+
+/**
+ * Every link to one of `ids` from a live record not among them, by record name, record ID, then
+ * field path. Each is marked whether it blocks a delete.
+ */
+async function referencesTo(db: AtlasDatabase, ids: readonly string[]): Promise<Reference[]> {
+  const inside = new Set(ids);
+  const incoming = (
+    await db.links
+      .where('toRecordId')
+      .anyOf([...ids])
+      .toArray()
+  ).filter((link) => !inside.has(link.fromRecordId));
+  const from = await namesOf(db, [...new Set(incoming.map((link) => link.fromRecordId))]);
+  return incoming
+    .map((link): Reference => {
+      const source = from.get(link.fromRecordId);
+      return {
+        recordId: link.fromRecordId,
+        classId: source?.classId ?? '',
+        recordName: source?.name ?? '',
+        kind: link.kind,
+        fromPath: link.fromPath,
+        ...(link.fromRowId === undefined ? {} : { fromRowId: link.fromRowId }),
+        toRecordId: link.toRecordId,
+        ...(link.toPortId === undefined ? {} : { toPortId: link.toPortId }),
+        blocksDelete: link.kind !== 'children',
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.recordName.localeCompare(b.recordName) ||
+        a.recordId.localeCompare(b.recordId) ||
+        a.fromPath.localeCompare(b.fromPath) ||
+        a.toRecordId.localeCompare(b.toRecordId),
+    );
 }
 
 /**

@@ -294,9 +294,15 @@ describe('the consistency check', () => {
     fc.constant({ kind: 'undo' as const }),
     fc.constant({ kind: 'redo' as const }),
     fc.record({ kind: fc.constant('override' as const), required: fc.boolean() }),
+    fc.record({
+      kind: fc.constant('delete' as const),
+      target: fc.nat(),
+      withChildren: fc.boolean(),
+      clearFirst: fc.boolean(),
+    }),
+    fc.record({ kind: fc.constant('reassign' as const), target: fc.nat(), to: fc.nat() }),
   );
 
-  // Deletes join these sequences when the delete rules arrive (D2).
   it('finds the derived stores equal to a rebuild after any sequence of changes', async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(action, { maxLength: 20 }), async (actions) => {
@@ -309,7 +315,9 @@ describe('the consistency check', () => {
             records.push({ id, classId: step.classId });
           } else if (step.kind === 'edit' && records.length > 0) {
             const target = records[step.target % records.length];
-            if (target === undefined) continue;
+            if (target === undefined || (await repository.get(target.id))?.deleted !== false) {
+              continue;
+            }
             const idsOf = (classId: string) =>
               records.filter((r) => r.classId === classId).map((r) => r.id);
             const slotIds = idsOf('slot');
@@ -344,6 +352,24 @@ describe('the consistency check', () => {
             await repository.redo('p1');
           } else if (step.kind === 'override') {
             await repository.settings.setOverride('slot', 'maker', { required: step.required });
+          } else if (step.kind === 'delete' || step.kind === 'reassign') {
+            const target = records[step.target % records.length];
+            if (target === undefined || (await repository.get(target.id))?.deleted !== false) {
+              continue;
+            }
+            if (step.kind === 'delete') {
+              if (step.clearFirst) await repository.reassign(target.id, undefined);
+              await repository.delete(target.id, { withChildren: step.withChildren });
+            } else {
+              const others = [];
+              for (const r of records) {
+                const row = await repository.get(r.id);
+                if (r.classId === target.classId && r.id !== target.id && row?.deleted === false) {
+                  others.push(r.id);
+                }
+              }
+              await repository.reassign(target.id, others[step.to % (others.length + 1)]);
+            }
           }
         }
         expect(await repository.checkDerived('p1')).toEqual([]);

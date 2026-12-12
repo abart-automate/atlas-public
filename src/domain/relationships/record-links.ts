@@ -79,6 +79,49 @@ export function linkKey(link: RecordLink): string {
   return [link.fromPath, link.fromRowId ?? '', link.toRecordId, link.toPortId ?? ''].join('|');
 }
 
+/**
+ * The new value of the field that makes `link`, in a record holding `values`, with the link moved
+ * to record `to`, or cleared when `to` is `undefined`. A reference or children field swaps or
+ * drops the ID, without repeats; a port row's Network becomes `to` or unassigned (empty); a
+ * switch port is unlinked, since its port belongs to the old record. Used to reassign or clear
+ * what blocks a delete, and to take a deleted child out of its parent's list.
+ */
+export function rewriteLink(
+  values: Readonly<Record<string, unknown>>,
+  link: RecordLink,
+  to: string | undefined,
+): unknown[] {
+  const current = valueAtPath(values, link.fromPath);
+  const items: unknown[] = Array.isArray(current) ? current : [];
+  switch (link.kind) {
+    case 'reference':
+    case 'children': {
+      const ids = items.flatMap((id) => (id === link.toRecordId ? (to ?? []) : [id]));
+      return [...new Set(ids)];
+    }
+    case 'portNetwork':
+      return items.map((row) =>
+        isLinkRow(row, link) && row['networkId'] === link.toRecordId
+          ? { ...row, networkId: to ?? '' }
+          : row,
+      );
+    case 'switchPort':
+      return items.map((row) => {
+        if (!isLinkRow(row, link)) return row;
+        const portLink = portLinkOf(row);
+        if (portLink?.recordId !== link.toRecordId || portLink.portId !== link.toPortId) {
+          return row;
+        }
+        return Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'link'));
+      });
+  }
+}
+
+/** Whether `row` is the port row that holds `link`. */
+function isLinkRow(row: unknown, link: RecordLink): row is Readonly<Record<string, unknown>> {
+  return isObject(row) && row['id'] === link.fromRowId;
+}
+
 /** The row ID and link of a switch port row, when it links somewhere. */
 function portLinkOf(row: unknown): (PortLink & { readonly rowId: string }) | undefined {
   if (!isObject(row) || typeof row['id'] !== 'string' || !isObject(row['link'])) return undefined;

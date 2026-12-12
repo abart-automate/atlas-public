@@ -9,6 +9,8 @@ import {
   defaultValues,
   findField,
   recordValues,
+  rewriteLink,
+  TOMBSTONE_PATH,
   USER_DATA,
   validateRecord,
   valueAtPath,
@@ -29,7 +31,7 @@ import {
   writeDerived,
   type Difference,
 } from './derived-stores.ts';
-import { LinkQueries } from './links.ts';
+import { LinkQueries, type DeletePreview, type Reference } from './links.ts';
 
 export { StoredRecordError } from './stored-records.ts';
 
@@ -68,6 +70,40 @@ export type SaveResult =
       readonly errors: readonly RecordIssue[];
       readonly warnings: readonly RecordIssue[];
     };
+
+/**
+ * The result of a delete: done, with the records tombstoned and the parents taken off their lists,
+ * or refused, with the preview saying why (something blocks it, or it has children and
+ * `withChildren` was not set).
+ */
+export type DeleteResult =
+  | {
+      readonly ok: true;
+      readonly deleted: readonly RecordRow[];
+      readonly unlisted: readonly RecordRow[];
+    }
+  | { readonly ok: false; readonly preview: DeletePreview };
+
+/** The result of a reassign: the records changed, or the validation errors that stopped it. */
+export type ReassignResult =
+  | {
+      readonly ok: true;
+      readonly changed: readonly RecordRow[];
+      readonly warnings: readonly RecordIssue[];
+    }
+  | {
+      readonly ok: false;
+      readonly errors: readonly RecordIssue[];
+      readonly warnings: readonly RecordIssue[];
+    };
+
+/** One path change of an undo step. */
+interface PathChange {
+  readonly recordId: string;
+  readonly path: string;
+  readonly before: unknown;
+  readonly after: unknown;
+}
 
 /**
  * Reads and writes records of every class, keeping their summaries in step. Change settings
@@ -190,31 +226,101 @@ export class RecordRepository {
       if (errors.length > 0) return { ok: false, errors, warnings };
 
       const at = session.now();
-      const step = session.newId();
       const record: RecordRow = {
-        ...row,
-        ...splitValues(change.values),
-        updatedAt: at,
-        updatedBy: session.userName,
-        deviceId: session.deviceId,
-        stamps: { ...row.stamps, ...Object.fromEntries(change.changes.map((c) => [c.path, at])) },
-      };
-      await db.records.put(record);
-      await this.#putDerived([record]);
-      await this.#clearRedo(row.projectId);
-      await db.history.bulkAdd(
-        change.changes.map((c) => ({
-          projectId: row.projectId,
-          step,
-          recordId: row.id,
-          fieldPath: c.path,
-          before: c.before,
-          after: c.after,
+        ...this.#touched(
+          row,
           at,
-        })),
+          change.changes.map((c) => c.path),
+        ),
+        ...splitValues(change.values),
+      };
+      await this.#writeStep(
+        row.projectId,
+        [record],
+        change.changes.map((c) => ({ ...c, recordId: row.id })),
+        at,
       );
-      await this.#trimHistory(row.projectId);
       return { ok: true, record, warnings };
+    });
+  }
+
+  /**
+   * Deletes a record: tombstones it (`deleted: true`, never removed) and its children at any
+   * depth, and takes them off the lists of parents that stay, in one transaction and one undo
+   * step. Refused, with the preview, while anything else links to them (reassign or clear it
+   * first), or when it has children and `withChildren` is not set, so children never go unseen.
+   * Show {@link LinkQueries.deletePreview} first (DECISIONS › Delete rules).
+   */
+  async delete(
+    recordId: string,
+    options: { readonly withChildren?: boolean } = {},
+  ): Promise<DeleteResult> {
+    const { db, session } = this.#context;
+    this.#requireUserName();
+    return db.transaction('rw', this.#writeTables(), async (): Promise<DeleteResult> => {
+      const row = await this.#stored(recordId);
+      if (row.deleted) throw new Error(`Record ${recordId} is deleted`);
+      const preview = await this.#links.deletePreview(recordId);
+      const hasChildren = preview.deleted.length > 1;
+      if (preview.blockers.length > 0 || (hasChildren && options.withChildren !== true)) {
+        return { ok: false, preview };
+      }
+      const at = session.now();
+      const records = new Map<string, RecordRow>();
+      const changes: PathChange[] = [];
+      for (const { id } of preview.deleted) {
+        await this.#change(records, changes, id, TOMBSTONE_PATH, () => true, at);
+      }
+      await this.#rewrite(records, changes, preview.unlisted, undefined, at);
+      const written = [...records.values()];
+      await this.#writeStep(row.projectId, written, changes, at);
+      return {
+        ok: true,
+        deleted: written.filter((record) => record.deleted),
+        unlisted: written.filter((record) => !record.deleted),
+      };
+    });
+  }
+
+  /**
+   * Moves every link that blocks deleting `recordId` to `toRecordId`, a live record of the same
+   * class, or clears them all when it is `undefined`: references swap or drop the ID, ports move
+   * to the other Network or become unassigned, and switch ports are unlinked (DECISIONS › Switch
+   * port links and deletes). A parent's children link is left. One transaction and one undo step;
+   * a validation error in any changed record stops it all.
+   */
+  async reassign(recordId: string, toRecordId: string | undefined): Promise<ReassignResult> {
+    const { db, session } = this.#context;
+    this.#requireUserName();
+    return db.transaction('rw', this.#writeTables(), async (): Promise<ReassignResult> => {
+      const row = await this.#stored(recordId);
+      if (row.deleted) throw new Error(`Record ${recordId} is deleted`);
+      if (toRecordId !== undefined) {
+        const target = await this.#stored(toRecordId);
+        if (target.deleted || target.classId !== row.classId || target.id === row.id) {
+          throw new Error(
+            `Cannot reassign ${recordId} to ${toRecordId}: not another live ${row.classId}`,
+          );
+        }
+      }
+      const { referencedBy } = await this.#links.references(recordId);
+      const at = session.now();
+      const records = new Map<string, RecordRow>();
+      const changes: PathChange[] = [];
+      const blocking = referencedBy.filter((ref) => ref.blocksDelete);
+      await this.#rewrite(records, changes, blocking, toRecordId, at);
+      const changed = [...records.values()];
+      const errors: RecordIssue[] = [];
+      const warnings: RecordIssue[] = [];
+      for (const record of changed) {
+        const { definition } = await this.#settings.effectiveDefinition(record.classId);
+        const result = validateRecord(definition, { id: record.id, data: recordValues(record) });
+        errors.push(...result.errors);
+        warnings.push(...result.warnings);
+      }
+      if (errors.length > 0) return { ok: false, errors, warnings };
+      if (changed.length > 0) await this.#writeStep(row.projectId, changed, changes, at);
+      return { ok: true, changed, warnings };
     });
   }
 
@@ -275,16 +381,8 @@ export class RecordRepository {
       const at = session.now();
       const changed = new Map<string, RecordRow>();
       for (const entry of ordered) {
-        const current = changed.get(entry.recordId) ?? (await this.#stored(entry.recordId));
         const value = direction === 'undo' ? entry.before : entry.after;
-        changed.set(entry.recordId, {
-          ...current,
-          ...splitValues(withValueAt(recordValues(current), entry.fieldPath, value)),
-          updatedAt: at,
-          updatedBy: session.userName,
-          deviceId: session.deviceId,
-          stamps: { ...current.stamps, [entry.fieldPath]: at },
-        });
+        await this.#change(changed, [], entry.recordId, entry.fieldPath, () => value, at);
       }
       const records = [...changed.values()];
       await db.records.bulkPut(records);
@@ -292,6 +390,88 @@ export class RecordRepository {
       await db.history.bulkPut(stepRows.map((r) => ({ ...r, undone: direction === 'undo' })));
       return records;
     });
+  }
+
+  /**
+   * Sets `path` of record `recordId` (from `records`, else stored) to what `after` gives from its
+   * current values, stamped `at`, keeping the result in `records` and the change in `changes`.
+   * The tombstone path sets `deleted`.
+   */
+  async #change(
+    records: Map<string, RecordRow>,
+    changes: PathChange[],
+    recordId: string,
+    path: string,
+    after: (values: Readonly<Record<string, unknown>>) => unknown,
+    at: string,
+  ): Promise<void> {
+    const current = records.get(recordId) ?? (await this.#stored(recordId));
+    const values = recordValues(current);
+    const touched = this.#touched(current, at, [path]);
+    const value = after(values);
+    if (path === TOMBSTONE_PATH) {
+      changes.push({ recordId, path, before: current.deleted, after: value });
+      records.set(recordId, { ...touched, deleted: value === true });
+      return;
+    }
+    changes.push({ recordId, path, before: valueAtPath(values, path), after: value });
+    records.set(recordId, { ...touched, ...splitValues(withValueAt(values, path, value)) });
+  }
+
+  /** Moves each of `links` to `to`, or clears it (see `rewriteLink`), through {@link #change}. */
+  async #rewrite(
+    records: Map<string, RecordRow>,
+    changes: PathChange[],
+    links: readonly Reference[],
+    to: string | undefined,
+    at: string,
+  ): Promise<void> {
+    for (const link of links) {
+      const rewrite = (values: Readonly<Record<string, unknown>>) => rewriteLink(values, link, to);
+      await this.#change(records, changes, link.recordId, link.fromPath, rewrite, at);
+    }
+  }
+
+  /** `row` with its update stamps and the stamps of `paths` set to `at`. */
+  #touched(row: RecordRow, at: string, paths: readonly string[]): RecordRow {
+    const { session } = this.#context;
+    return {
+      ...row,
+      updatedAt: at,
+      updatedBy: session.userName,
+      deviceId: session.deviceId,
+      stamps: { ...row.stamps, ...Object.fromEntries(paths.map((path) => [path, at])) },
+    };
+  }
+
+  /**
+   * Writes `records`, what is derived from them, and `changes` as one new undo step of
+   * `projectId` (dropping the redo list and the oldest steps). Call inside a transaction over
+   * {@link #writeTables}.
+   */
+  async #writeStep(
+    projectId: string,
+    records: readonly RecordRow[],
+    changes: readonly PathChange[],
+    at: string,
+  ): Promise<void> {
+    const { db, session } = this.#context;
+    await db.records.bulkPut([...records]);
+    await this.#putDerived(records);
+    await this.#clearRedo(projectId);
+    const step = session.newId();
+    await db.history.bulkAdd(
+      changes.map((c) => ({
+        projectId,
+        step,
+        recordId: c.recordId,
+        fieldPath: c.path,
+        before: c.before,
+        after: c.after,
+        at,
+      })),
+    );
+    await this.#trimHistory(projectId);
   }
 
   /** The stored record `id`, checked and migrated; a missing one is an error. */

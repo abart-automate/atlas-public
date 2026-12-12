@@ -258,24 +258,32 @@ describe('references', () => {
 
     const area = await links.references('a1');
     expect(area.referencedBy).toEqual([
-      { ...ref('d1', 'device', 'Drive'), kind: 'reference', fieldPath: 'area', blocksDelete: true },
+      {
+        ...ref('d1', 'device', 'Drive'),
+        kind: 'reference',
+        fromPath: 'area',
+        toRecordId: 'a1',
+        blocksDelete: true,
+      },
       {
         ...ref('a2', 'area', 'Line 2'),
         kind: 'reference',
-        fieldPath: 'parentArea',
+        fromPath: 'parentArea',
+        toRecordId: 'a1',
         blocksDelete: true,
       },
       {
         ...ref('c1', 'controller', 'Rack'),
         kind: 'reference',
-        fieldPath: 'area',
+        fromPath: 'area',
+        toRecordId: 'a1',
         blocksDelete: true,
       },
     ]);
     expect(area.children).toEqual([]);
 
     const network = await links.references('n10');
-    expect(network.referencedBy.map((r) => [r.recordId, r.kind, r.fieldPath, r.rowId])).toEqual([
+    expect(network.referencedBy.map((r) => [r.recordId, r.kind, r.fromPath, r.fromRowId])).toEqual([
       ['d1', 'portNetwork', 'ports', 'e2'],
       ['k1', 'portNetwork', 'ports', 'e1'],
     ]);
@@ -285,15 +293,17 @@ describe('references', () => {
       {
         ...ref('c1', 'controller', 'Rack'),
         kind: 'children',
-        fieldPath: 'cards',
+        fromPath: 'cards',
+        toRecordId: 'k1',
         blocksDelete: false,
       },
       {
         ...ref('s1', 'networkSwitch', 'SW1'),
         kind: 'switchPort',
-        fieldPath: 'switchPorts',
-        rowId: 'r1',
-        portId: 'e1',
+        fromPath: 'switchPorts',
+        fromRowId: 'r1',
+        toRecordId: 'k1',
+        toPortId: 'e1',
         blocksDelete: true,
       },
     ]);
@@ -320,7 +330,8 @@ describe('references', () => {
         classId: 'device',
         recordName: '',
         kind: 'reference',
-        fieldPath: 'area',
+        fromPath: 'area',
+        toRecordId: 'a1',
         blocksDelete: true,
       },
     ]);

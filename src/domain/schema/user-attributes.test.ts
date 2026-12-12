@@ -97,6 +97,17 @@ describe('withUserAttributes', () => {
       }),
     ).toThrow('field ID "userData" is reserved for user attributes');
   });
+
+  it('reserves the deleted field ID for the tombstone', () => {
+    expect(() =>
+      defineClass({
+        id: 'x',
+        label: 'X',
+        version: 1,
+        parts: [{ id: 'deleted', type: 'boolean', label: 'D', required: false, hidden: false }],
+      }),
+    ).toThrow('field ID "deleted" is reserved for the tombstone');
+  });
 });
 
 describe('user attribute values', () => {

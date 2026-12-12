@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defineClass } from '../schema/define-class.ts';
-import { linkKey, recordLinks } from './record-links.ts';
+import { linkKey, recordLinks, rewriteLink } from './record-links.ts';
 
 const shown = { required: false, hidden: false } as const;
 
@@ -102,5 +102,65 @@ describe('recordLinks', () => {
         ],
       }),
     ).toEqual([]);
+  });
+});
+
+describe('rewriteLink', () => {
+  const values = {
+    area: ['a1'],
+    cards: ['c1', 'c2'],
+    power: { source: ['pw1', 'pw2'] },
+    switchPorts: [
+      { id: 'r1', number: '1', link: { recordId: 'd1', portId: 'e1' } },
+      { id: 'r2', number: '2', link: { recordId: 'd1', portId: 'e2' } },
+      { id: 'r3', number: '3', link: { recordId: 'd2', portId: 'e1' } },
+      'junk',
+    ],
+    ports: [
+      { id: 'e1', number: '1', networkId: 'n1', params: {} },
+      { id: 'e2', number: '2', networkId: 'n1', params: {} },
+    ],
+  };
+
+  it('swaps or drops an ID in a reference or children field, without repeats', () => {
+    const area = { kind: 'reference', fromPath: 'area', toRecordId: 'a1' } as const;
+    expect(rewriteLink(values, area, 'a9')).toEqual(['a9']);
+    expect(rewriteLink(values, area, undefined)).toEqual([]);
+    const source = { kind: 'reference', fromPath: 'power.source', toRecordId: 'pw1' } as const;
+    expect(rewriteLink(values, source, 'pw2')).toEqual(['pw2']);
+    const card = { kind: 'children', fromPath: 'cards', toRecordId: 'c1' } as const;
+    expect(rewriteLink(values, card, undefined)).toEqual(['c2']);
+    expect(rewriteLink({}, area, 'a9')).toEqual([]);
+  });
+
+  it("moves or clears one port row's Network", () => {
+    const link = {
+      kind: 'portNetwork',
+      fromPath: 'ports',
+      fromRowId: 'e2',
+      toRecordId: 'n1',
+    } as const;
+    expect(rewriteLink(values, link, 'n2')).toEqual([
+      values.ports[0],
+      { ...values.ports[1], networkId: 'n2' },
+    ]);
+    expect(rewriteLink(values, link, undefined)).toEqual([
+      values.ports[0],
+      { ...values.ports[1], networkId: '' },
+    ]);
+    expect(rewriteLink(values, { ...link, toRecordId: 'n7' }, 'n2')).toEqual(values.ports);
+  });
+
+  it('unlinks only the switch port row holding the link, whatever the target', () => {
+    const link = {
+      kind: 'switchPort',
+      fromPath: 'switchPorts',
+      fromRowId: 'r1',
+      toRecordId: 'd1',
+      toPortId: 'e1',
+    } as const;
+    const [, r2, r3, junk] = values.switchPorts;
+    expect(rewriteLink(values, link, 'd9')).toEqual([{ id: 'r1', number: '1' }, r2, r3, junk]);
+    expect(rewriteLink(values, { ...link, toPortId: 'e2' }, undefined)).toEqual(values.switchPorts);
   });
 });

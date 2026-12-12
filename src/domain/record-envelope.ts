@@ -5,6 +5,12 @@
  */
 import { z } from 'zod';
 
+/**
+ * The stamps key and history path of a record's tombstone: the envelope's own `deleted`. Merge
+ * reads its stamp like a field's, and undo restores it like one. No class field may use it.
+ */
+export const TOMBSTONE_PATH = 'deleted';
+
 /** An ISO 8601 date-time, with `Z` or an offset. */
 const isoTime = z.iso.datetime({ offset: true });
 
