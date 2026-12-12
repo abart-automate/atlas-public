@@ -88,3 +88,41 @@ test('imports photos with thumbnails and keeps every original byte for byte', as
   }
   expect(errors).toEqual([]);
 });
+
+test('Full-res capture saves each shot, then offers "Take another"', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('./#/spike/media');
+  await page.getByRole('button', { name: 'Clear check data' }).click();
+  await expect(page.getByText('Clear: done.')).toBeVisible();
+
+  const camera = page.getByLabel('Take a photo');
+  await expect(page.getByRole('button', { name: 'Take photo (Full-res)' })).toBeEnabled();
+  await expect(camera).toHaveAttribute('capture', 'environment');
+  await expect(camera).toHaveAttribute('accept', 'image/*,video/*');
+
+  await camera.setInputFiles({
+    name: 'image.jpg',
+    mimeType: 'image/jpeg',
+    buffer: await jpegBytes(page, 1200, 1600),
+  });
+  await expect(page.getByText('Save shot: done.')).toBeVisible({ timeout: 30_000 });
+  const another = page.getByRole('button', { name: 'Take another' });
+  await expect(another).toBeEnabled();
+
+  await camera.setInputFiles({
+    name: 'image.jpg',
+    mimeType: 'image/jpeg',
+    buffer: await jpegBytes(page, 1600, 1200),
+  });
+  const rows = page.locator('.spike-results tbody tr');
+  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  await expect(rows.nth(0)).toContainText('1200×1600');
+  await expect(rows.nth(1)).toContainText('1600×1200');
+  const header = await page.locator('.spike-results thead th').allTextContents();
+  const sameColumn = header.indexOf('sameBytes');
+  for (const index of [0, 1]) {
+    await expect(rows.nth(index).locator('td').nth(sameColumn)).toHaveText('true');
+  }
+  expect(errors).toEqual([]);
+});

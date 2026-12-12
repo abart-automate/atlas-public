@@ -6,21 +6,12 @@
  *
  * @packageDocumentation
  */
-import { mediaSlotsOf, slotAccepts, type RecordIssue } from '../../domain/index.ts';
-import type { MediaInput } from '../../persistence/media-repository.ts';
-import type { MediaRow } from '../../persistence/database.ts';
 import type { RecordRepository } from '../../persistence/record-repository.ts';
 import { prepareMedia } from './prepare-media.ts';
+import { openSlot, saveToSlot, type PrepareFile, type SaveOutcome } from './save-to-slot.ts';
 
 /** One file's outcome. */
-export type ImportOutcome =
-  | {
-      readonly fileName: string;
-      readonly ok: true;
-      readonly item: MediaRow;
-      readonly warnings: readonly RecordIssue[];
-    }
-  | { readonly fileName: string; readonly ok: false; readonly error: string };
+export type ImportOutcome = SaveOutcome;
 
 /** Progress after each file: how many are done of how many. */
 export interface ImportProgress {
@@ -32,7 +23,7 @@ export interface ImportProgress {
 /** Options for {@link importFiles}. */
 export interface ImportOptions {
   /** Prepares a file for saving; the browser pipeline by default. */
-  readonly prepare?: (file: File) => Promise<MediaInput>;
+  readonly prepare?: PrepareFile;
   readonly onProgress?: (progress: ImportProgress) => void;
 }
 
@@ -48,37 +39,13 @@ export async function importFiles(
   files: Iterable<File>,
   { prepare = prepareMedia, onProgress }: ImportOptions = {},
 ): Promise<ImportOutcome[]> {
-  const record = await repository.get(recordId);
-  if (record === undefined) throw new Error(`No record ${recordId}`);
-  const { definition } = await repository.settings.effectiveDefinition(record.classId);
-  const found = mediaSlotsOf(definition.fields).find((s) => s.path === slotPath)?.field;
-  if (found === undefined)
-    throw new Error(`"${slotPath}" is not a media slot of ${record.classId}`);
-  const slot = found;
-
+  const target = await openSlot(repository, recordId, slotPath);
   const list = [...files];
   const outcomes: ImportOutcome[] = [];
   for (const file of list) {
-    const outcome = await importOne(file);
+    const outcome = await saveToSlot(target, file, prepare);
     outcomes.push(outcome);
     onProgress?.({ done: outcomes.length, total: list.length, last: outcome });
   }
   return outcomes;
-
-  async function importOne(file: File): Promise<ImportOutcome> {
-    const fileName = file.name;
-    if (!slotAccepts(slot, file.type)) {
-      const type = file.type === '' ? 'an unknown type' : file.type;
-      return { fileName, ok: false, error: `This slot does not take ${type}` };
-    }
-    try {
-      const result = await repository.media.add(recordId, slotPath, await prepare(file));
-      if (!result.ok) {
-        return { fileName, ok: false, error: result.errors.map((e) => e.message).join('; ') };
-      }
-      return { fileName, ok: true, item: result.item, warnings: result.warnings };
-    } catch (error) {
-      return { fileName, ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  }
 }

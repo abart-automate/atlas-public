@@ -10,7 +10,9 @@ import { CLASSES, MIGRATIONS } from '../../domain/index.ts';
 import { AtlasDatabase } from '../../persistence/database.ts';
 import { RecordRepository } from '../../persistence/record-repository.ts';
 import { BROWSER_DECODERS } from '../media/decoders.ts';
+import { FullResCapture } from '../media/full-res-capture.ts';
 import { importFiles } from '../media/import-files.ts';
+import type { SaveOutcome } from '../media/save-to-slot.ts';
 import type { ResultRow } from './results-panel.tsx';
 
 /** The check's own database, deleted by {@link clearMediaCheck}. */
@@ -63,6 +65,45 @@ async function thumbnailSize(blob: Blob | undefined): Promise<string> {
 }
 
 /**
+ * The result row for one saved file: its stored original compared byte for byte with `source`,
+ * pixel size, duration, thumbnail, capture time and warnings.
+ */
+async function verifyRow(
+  repository: RecordRepository,
+  outcome: SaveOutcome,
+  source: File | undefined,
+  saveMs: number,
+): Promise<ResultRow> {
+  const base: ResultRow = {
+    file: outcome.fileName,
+    type: source?.type ?? '',
+    sourceBytes: source?.size ?? 0,
+    saveMs,
+  };
+  if (!outcome.ok) return { ...base, ok: false, error: outcome.error };
+  const { item } = outcome;
+  const stored = await repository.media.blob(item.blobKey);
+  const sameBytes =
+    stored !== undefined &&
+    source !== undefined &&
+    (await digest(stored)) === (await digest(source));
+  return {
+    ...base,
+    ok: sameBytes,
+    storedBytes: stored?.size ?? 0,
+    sameBytes,
+    size: item.width === undefined ? 'unknown' : `${String(item.width)}×${String(item.height)}`,
+    durationSec: item.durationSec ?? null,
+    thumbnail: await thumbnailSize(
+      item.thumbKey === undefined ? undefined : await repository.media.blob(item.thumbKey),
+    ),
+    capturedAt: item.capturedAt,
+    orientation: item.orientation ?? null,
+    warnings: outcome.warnings.map((w) => w.message).join('; '),
+  };
+}
+
+/**
  * Imports `files` into the check's Area and checks each stored original against its source.
  * One row per file.
  */
@@ -70,52 +111,62 @@ export async function importAndVerify(files: readonly File[]): Promise<ResultRow
   const { db, repository } = openRepository();
   try {
     const areaId = await checkArea(repository);
-    const rows: ResultRow[] = [];
-    const started = new Map<string, number>();
+    const saveMs: number[] = [];
     let last = performance.now();
     const outcomes = await importFiles(repository, areaId, SLOT, files, {
-      onProgress: ({ last: outcome }) => {
+      onProgress: () => {
         const now = performance.now();
-        started.set(outcome.fileName, Math.round(now - last));
+        saveMs.push(Math.round(now - last));
         last = now;
       },
     });
+    const rows: ResultRow[] = [];
     for (const [index, outcome] of outcomes.entries()) {
-      const source = files[index];
-      const base: ResultRow = {
-        file: outcome.fileName,
-        type: source?.type ?? '',
-        sourceBytes: source?.size ?? 0,
-        saveMs: started.get(outcome.fileName) ?? 0,
-      };
-      if (!outcome.ok) {
-        rows.push({ ...base, ok: false, error: outcome.error });
-        continue;
-      }
-      const { item } = outcome;
-      const stored = await repository.media.blob(item.blobKey);
-      const sameBytes =
-        stored !== undefined &&
-        source !== undefined &&
-        (await digest(stored)) === (await digest(source));
-      rows.push({
-        ...base,
-        ok: sameBytes,
-        storedBytes: stored?.size ?? 0,
-        sameBytes,
-        size: item.width === undefined ? 'unknown' : `${String(item.width)}×${String(item.height)}`,
-        durationSec: item.durationSec ?? null,
-        thumbnail: await thumbnailSize(
-          item.thumbKey === undefined ? undefined : await repository.media.blob(item.thumbKey),
-        ),
-        capturedAt: item.capturedAt,
-        orientation: item.orientation ?? null,
-        warnings: outcome.warnings.map((w) => w.message).join('; '),
-      });
+      rows.push(await verifyRow(repository, outcome, files[index], saveMs[index] ?? 0));
     }
     return rows;
   } finally {
     db.close();
+  }
+}
+
+/** A Full-res capture session on the check's Area, open until {@link FullResCheck.close}. */
+export interface FullResCheck {
+  /** The `accept` value for the camera input. */
+  readonly accept: string;
+  /** Saves what the camera returned and checks it; one row per shot (none if cancelled). */
+  shoot(files: readonly File[]): Promise<ResultRow[]>;
+  /** Closes the check's database. */
+  close(): void;
+}
+
+/** Starts Full-res capture ("Take another") into the check's Area. */
+export async function startFullResCheck(): Promise<FullResCheck> {
+  const { db, repository } = openRepository();
+  try {
+    const capture = await FullResCapture.open(repository, await checkArea(repository), SLOT);
+    return {
+      accept: capture.accept,
+      async shoot(files) {
+        const started = performance.now();
+        const outcomes = await capture.saveShot(files);
+        const ms = Math.round((performance.now() - started) / Math.max(outcomes.length, 1));
+        const rows: ResultRow[] = [];
+        for (const [index, outcome] of outcomes.entries()) {
+          rows.push({
+            mode: 'full-res',
+            ...(await verifyRow(repository, outcome, files[index], ms)),
+          });
+        }
+        return rows;
+      },
+      close: () => {
+        db.close();
+      },
+    };
+  } catch (error) {
+    db.close();
+    throw error;
   }
 }
 
