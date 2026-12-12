@@ -472,17 +472,25 @@ export class RecordRepository {
 
   /**
    * One page of the live records of `classId` in `projectId`, as summaries in natural name order
-   * (DECISIONS › List sort): one indexed query, never whole records.
+   * (DECISIONS › List sort), ties by ID: the first page, or the one after row `after` (the last
+   * row of the page before). One indexed range query, never whole records, and as fast deep in a
+   * list as at its top (an offset would step over every earlier row).
    */
   async summaryPage(
     projectId: string,
     classId: string,
-    { offset = 0, limit = 50 }: { readonly offset?: number; readonly limit?: number } = {},
+    {
+      after,
+      limit = 50,
+    }: { readonly after?: Pick<SummaryRow, 'sortKey' | 'id'>; readonly limit?: number } = {},
   ): Promise<SummaryRow[]> {
+    // A shorter array sorts before every longer one it starts, and maxKey after any string, so
+    // these bounds cover exactly the class (IndexedDB refuses two min/max keys in a row).
+    const from =
+      after === undefined ? [projectId, classId] : [projectId, classId, after.sortKey, after.id];
     return this.#context.db.summaries
-      .where('[projectId+classId+sortKey]')
-      .between([projectId, classId, Dexie.minKey], [projectId, classId, Dexie.maxKey])
-      .offset(offset)
+      .where('[projectId+classId+sortKey+id]')
+      .between(from, [projectId, classId, Dexie.maxKey], after === undefined, true)
       .limit(limit)
       .toArray();
   }

@@ -6,7 +6,7 @@ import {
   type RecordEnvelope,
 } from '../domain/index.ts';
 import { testDatabase, testSession } from './__fixtures__/test-database.ts';
-import type { AtlasDatabase } from './database.ts';
+import type { AtlasDatabase, SummaryRow } from './database.ts';
 import { RecordRepository } from './record-repository.ts';
 import { summaryRow } from './summaries.ts';
 
@@ -96,19 +96,29 @@ describe('summaryRow', () => {
 describe('summaryPage', () => {
   it('pages through a class in natural name order, live records only', async () => {
     const repository = repositoryOn(testDatabase());
-    const names = ['P-10', 'p-2', 'P-1', 'Q-1', 'P-11', 'P-3'];
+    const names = ['P-10', 'p-2', 'P-1', 'Q-1', 'P-11', 'P-3', 'p-3'];
     const ids: Record<string, string> = {};
     for (const name of names) ids[name] = await savedPump(repository, { name });
     await repository.delete(ids['Q-1'] ?? '');
-    const page = (offset: number) =>
-      repository
-        .summaryPage('p1', 'pump', { offset, limit: 2 })
-        .then((rows) => rows.map((r) => r.name));
-    expect(await page(0)).toEqual(['P-1', 'p-2']);
-    expect(await page(2)).toEqual(['P-3', 'P-10']);
-    expect(await page(4)).toEqual(['P-11']);
+    const pages: string[][] = [];
+    let after: SummaryRow | undefined;
+    for (;;) {
+      const rows = await repository.summaryPage('p1', 'pump', {
+        ...(after === undefined ? {} : { after }),
+        limit: 2,
+      });
+      if (rows.length === 0) break;
+      pages.push(rows.map((r) => r.name));
+      after = rows.at(-1);
+    }
+    // P-3 and p-3 tie on the sort key; the page boundary between them loses neither.
+    expect(pages).toEqual([
+      ['P-1', 'p-2'],
+      ['P-3', 'p-3'],
+      ['P-10', 'P-11'],
+    ]);
     expect(await repository.summaryPage('p1', 'area')).toEqual([]);
-    expect((await repository.summaryPage('p1', 'pump')).length).toBe(5);
+    expect((await repository.summaryPage('p1', 'pump')).length).toBe(6);
   });
 });
 

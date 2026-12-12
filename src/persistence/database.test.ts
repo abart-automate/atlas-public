@@ -32,7 +32,7 @@ describe('the database', () => {
         '[projectId+classId]',
         '[projectId+areaId]',
         '[projectId+panelId]',
-        '[projectId+classId+sortKey]',
+        '[projectId+classId+sortKey+id]',
       ],
       userAttributes: ['classId'],
     });

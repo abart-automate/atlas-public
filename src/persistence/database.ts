@@ -124,7 +124,8 @@ export interface DatabaseVersion {
  * Area and Panel for filters, links by either end (references and the switch port picker),
  * roll-ups by project, and history in order per project and by record. Version 2 adds media
  * items by project, by record and by record slot, and blobs by key. Version 3 adds summaries in
- * natural name order per class, for list pages.
+ * natural name order per class (ties by ID), for list pages that start after the last row
+ * shown.
  */
 export const DATABASE_VERSIONS: readonly DatabaseVersion[] = [
   {
@@ -161,7 +162,7 @@ export const DATABASE_VERSIONS: readonly DatabaseVersion[] = [
     stores: {
       records: 'id, projectId, [projectId+classId]',
       summaries:
-        'id, [projectId+classId], [projectId+areaId], [projectId+panelId], [projectId+classId+sortKey]',
+        'id, [projectId+classId], [projectId+areaId], [projectId+panelId], [projectId+classId+sortKey+id]',
       links: 'id, projectId, fromRecordId, toRecordId, [toRecordId+toPortId]',
       rollups: 'scopeId, projectId',
       history: '++seq, [projectId+seq], recordId',
