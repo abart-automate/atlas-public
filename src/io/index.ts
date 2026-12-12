@@ -4,3 +4,4 @@
  * @packageDocumentation
  */
 export * from './format/export-format.ts';
+export * from './json-export.ts';
