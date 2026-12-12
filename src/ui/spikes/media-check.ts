@@ -45,8 +45,24 @@ function openRepository(): { db: AtlasDatabase; repository: RecordRepository } {
   return { db, repository };
 }
 
-/** The check's Area record, made on first use. */
-async function checkArea(repository: RecordRepository): Promise<string> {
+/**
+ * The check's Area, found or made by the first caller. The page's sessions open at once (Full-res
+ * with the page, import on a tap), so without this each could make an Area of its own and the
+ * check would read one while files went to another. Reset by {@link clearMediaCheck}.
+ */
+let areaLookup: Promise<string> | undefined;
+
+/** The check's Area record ID, made on first use. */
+function checkArea(repository: RecordRepository): Promise<string> {
+  areaLookup ??= findOrMakeArea(repository).catch((error: unknown) => {
+    areaLookup = undefined;
+    throw error;
+  });
+  return areaLookup;
+}
+
+/** Finds the check's Area, or makes it. */
+async function findOrMakeArea(repository: RecordRepository): Promise<string> {
   const [existing] = await repository.list(PROJECT, 'area');
   if (existing !== undefined) return existing.id;
   const draft = repository.newDraft(PROJECT, 'area');
@@ -70,6 +86,24 @@ async function thumbnailSize(blob: Blob | undefined): Promise<string> {
   return `${String(picture.width)}×${String(picture.height)}`;
 }
 
+/** Where the SHA-256 of each saved original is kept, by media ID, to check after a relaunch. */
+const DIGESTS_KEY = 'controls-atlas-media-check-digests';
+
+/** The digests remembered so far. */
+function rememberedDigests(): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(DIGESTS_KEY) ?? '{}');
+    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Remembers the digest of a saved original that matched its source. */
+function rememberDigest(id: string, value: string): void {
+  localStorage.setItem(DIGESTS_KEY, JSON.stringify({ ...rememberedDigests(), [id]: value }));
+}
+
 /**
  * The result row for one saved file: its stored original compared byte for byte with `source`,
  * pixel size, duration, thumbnail, capture time and warnings.
@@ -89,10 +123,10 @@ async function verifyRow(
   if (!outcome.ok) return { ...base, ok: false, error: outcome.error };
   const { item } = outcome;
   const stored = await repository.media.blob(item.blobKey);
+  const storedDigest = stored === undefined ? undefined : await digest(stored);
   const sameBytes =
-    stored !== undefined &&
-    source !== undefined &&
-    (await digest(stored)) === (await digest(source));
+    storedDigest !== undefined && source !== undefined && storedDigest === (await digest(source));
+  if (sameBytes) rememberDigest(item.id, storedDigest);
   return {
     ...base,
     ok: sameBytes,
@@ -300,5 +334,64 @@ export async function startAudioCheck(
 
 /** Deletes the check's database. */
 export async function clearMediaCheck(): Promise<void> {
+  localStorage.removeItem(DIGESTS_KEY);
+  areaLookup = undefined;
   await AtlasDatabase.delete(MEDIA_CHECK_DATABASE);
+}
+
+/**
+ * After the app was closed and opened again: reads back every item saved by the check and compares
+ * each original with the digest taken when it was saved, decodes its thumbnail, and runs the media
+ * and derived-store checks. One row per item, then one summary row.
+ */
+export async function verifyAfterRelaunch(): Promise<ResultRow[]> {
+  const { db, repository } = openRepository();
+  try {
+    const areas = await repository.list(PROJECT, 'area');
+    if (areas.length === 0) {
+      return [{ check: 'after relaunch', ok: false, error: 'Nothing saved' }];
+    }
+    const digests = rememberedDigests();
+    const items = (
+      await Promise.all(areas.map((area) => repository.media.inSlot(area.id, SLOT)))
+    ).flat();
+    const rows: ResultRow[] = [];
+    for (const item of items) {
+      const stored = await repository.media.blob(item.blobKey);
+      const expected = digests[item.id];
+      const sameAsSaved =
+        stored !== undefined && expected !== undefined && (await digest(stored)) === expected;
+      rows.push({
+        check: 'after relaunch',
+        file: item.fileName,
+        type: item.mime,
+        storedBytes: stored?.size ?? 0,
+        bytes: item.bytes,
+        sameAsSaved,
+        ok: sameAsSaved && stored.size === item.bytes,
+        thumbnail: await thumbnailSize(
+          item.thumbKey === undefined ? undefined : await repository.media.blob(item.thumbKey),
+        ),
+      });
+    }
+    const problems = await repository.media.check(PROJECT);
+    const differences = await repository.checkDerived(PROJECT);
+    rows.push({
+      check: 'after relaunch: summary',
+      areas: areas.length,
+      items: items.length,
+      itemsOk: rows.filter((row) => row.ok === true).length,
+      mediaProblems: problems.map((p) => p.problem).join(', ') || 'none',
+      derivedDifferences: differences.length,
+      persisted: (await navigator.storage.persisted().catch(() => false)) ? 'yes' : 'no',
+      ok:
+        items.length > 0 &&
+        rows.every((row) => row.ok === true) &&
+        problems.length === 0 &&
+        differences.length === 0,
+    });
+    return rows;
+  } finally {
+    db.close();
+  }
 }

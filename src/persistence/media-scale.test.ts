@@ -6,10 +6,11 @@
  */
 import type { DBCore } from 'dexie';
 import { describe, expect, it } from 'vitest';
-import { CLASSES, MIGRATIONS, naturalSortKey, type RecordEnvelope } from '../domain/index.ts';
+import { CLASSES, MIGRATIONS, naturalSortKey } from '../domain/index.ts';
 import { testDatabase, testSession } from './__fixtures__/test-database.ts';
-import type { MediaRow, SummaryRow } from './database.ts';
+import type { SummaryRow } from './database.ts';
 import { RecordRepository } from './record-repository.ts';
+import { seedScaleProject } from './scale-project.ts';
 
 const PROJECT = 'scale';
 const DEVICES = 1_000;
@@ -57,56 +58,6 @@ function readCounter() {
   };
 }
 
-function device(index: number, photoIds: string[]): RecordEnvelope {
-  return {
-    id: `d-${String(index).padStart(4, '0')}`,
-    projectId: PROJECT,
-    classId: 'device',
-    schemaVersion: CLASSES.get('device')?.version ?? 1,
-    data: {
-      name: `VFD-${String(index)}`,
-      deviceFront: photoIds.slice(0, 1),
-      partNumberPhoto: photoIds.slice(1, 2),
-      otherMedia: photoIds.slice(2),
-    },
-    userData: {},
-    createdAt: AT,
-    createdBy: 'Scale',
-    updatedAt: AT,
-    updatedBy: 'Scale',
-    deviceId: 'scale',
-    stamps: {},
-    deleted: false,
-  };
-}
-
-function photo(recordId: string, slotPath: string, n: number): MediaRow {
-  const id = `${recordId}-m${String(n)}`;
-  return {
-    id,
-    projectId: PROJECT,
-    recordId,
-    slotPath,
-    kind: 'image',
-    mime: 'image/jpeg',
-    fileName: `IMG_${String(n)}.JPG`,
-    bytes: 3_000_000,
-    width: 4032,
-    height: 3024,
-    capturedAt: AT,
-    capturedBy: 'Scale',
-    caption: '',
-    blobKey: `${id}-blob`,
-    thumbKey: `${id}-thumb`,
-    createdAt: AT,
-    updatedAt: AT,
-    updatedBy: 'Scale',
-    deviceId: 'scale',
-    stamps: {},
-    deleted: false,
-  };
-}
-
 describe('a project of 1,000 devices and 10,000 photos', () => {
   it('lists in pages of 50, in natural order with thumbnails, one indexed query each, as fast deep in the list', async () => {
     const counter = readCounter();
@@ -119,27 +70,15 @@ describe('a project of 1,000 devices and 10,000 photos', () => {
       migrations: MIGRATIONS,
     });
 
-    const records: RecordEnvelope[] = [];
-    const media: MediaRow[] = [];
-    for (let i = 1; i <= DEVICES; i++) {
-      const recordId = `d-${String(i).padStart(4, '0')}`;
-      const items = Array.from({ length: PHOTOS_PER_DEVICE }, (_, n) =>
-        photo(recordId, n === 0 ? 'deviceFront' : n === 1 ? 'partNumberPhoto' : 'otherMedia', n),
-      );
-      media.push(...items);
-      records.push(
-        device(
-          i,
-          items.map((item) => item.id),
-        ),
-      );
-    }
     let started = performance.now();
-    await db.transaction('rw', db.records, db.media, async () => {
-      await db.records.bulkAdd(records);
-      await db.media.bulkAdd(media);
+    await seedScaleProject(db, repository, {
+      projectId: PROJECT,
+      devices: DEVICES,
+      photosPerDevice: PHOTOS_PER_DEVICE,
+      at: AT,
+      by: 'Scale',
+      batch: DEVICES,
     });
-    await repository.rebuildDerived(PROJECT);
     const seedMs = performance.now() - started;
     expect(await db.media.count()).toBe(DEVICES * PHOTOS_PER_DEVICE);
     expect(await db.summaries.count()).toBe(DEVICES);
@@ -185,4 +124,40 @@ describe('a project of 1,000 devices and 10,000 photos', () => {
     );
     db.close();
   }, 120_000);
+});
+
+describe('seedScaleProject', () => {
+  it('writes devices, photos and thumbnails in batches, with derived stores', async () => {
+    const db = testDatabase();
+    const repository = new RecordRepository({
+      db,
+      session: testSession(),
+      classes: CLASSES,
+      migrations: MIGRATIONS,
+    });
+    const progress: number[] = [];
+    await seedScaleProject(db, repository, {
+      projectId: 'small',
+      devices: 5,
+      photosPerDevice: 3,
+      at: AT,
+      by: 'Scale',
+      batch: 2,
+      thumbnail: (n) => new Blob([Uint8Array.of(n)], { type: 'image/jpeg' }),
+      onProgress: (devices) => progress.push(devices),
+    });
+    expect(progress).toEqual([2, 4, 5]);
+    expect(await db.records.count()).toBe(5);
+    expect(await db.media.count()).toBe(15);
+    expect(await db.blobs.count()).toBe(15);
+    // Originals are not written (lists never read them), so each photo reports a missing blob.
+    const problems = await repository.media.check('small');
+    expect(problems.map((p) => p.problem)).toEqual(Array.from({ length: 15 }, () => 'missingBlob'));
+    expect(await repository.checkDerived('small')).toEqual([]);
+    const [first] = await repository.summaryPage('small', 'device', { limit: 1 });
+    expect(first).toMatchObject({ name: 'VFD-1', thumbKey: 'd-0001-m1-thumb' });
+    const thumb = await repository.media.blob('d-0001-m1-thumb');
+    expect(thumb === undefined ? -1 : new Uint8Array(await thumb.arrayBuffer())[0]).toBe(1);
+    db.close();
+  });
 });

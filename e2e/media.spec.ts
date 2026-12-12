@@ -221,3 +221,58 @@ test('video-quality spike records in the app and measures the clip', async ({
   await expect(page.getByRole('button', { name: 'Share last clip' })).toBeEnabled();
   expect(errors).toEqual([]);
 });
+
+test('saved media survives a relaunch, byte for byte', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('./#/spike/media');
+  await page.getByRole('button', { name: 'Clear check data' }).click();
+  await expect(page.getByText('Clear: done.')).toBeVisible();
+  await page.getByLabel('Import media files').setInputFiles([
+    { name: 'A.JPG', mimeType: 'image/jpeg', buffer: await jpegBytes(page, 800, 600) },
+    { name: 'B.JPG', mimeType: 'image/jpeg', buffer: await jpegBytes(page, 600, 800) },
+  ]);
+  await expect(page.getByText('Import 2: done.')).toBeVisible({ timeout: 30_000 });
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Check after relaunch' }).click();
+  await expect(page.getByText('Check after relaunch: done.')).toBeVisible({ timeout: 30_000 });
+  const rows = page.locator('.spike-results tbody tr');
+  await expect(rows).toHaveCount(3);
+  const header = await page.locator('.spike-results thead th').allTextContents();
+  const ok = header.indexOf('ok');
+  for (const index of [0, 1, 2]) {
+    await expect(rows.nth(index).locator('td').nth(ok)).toHaveText('true');
+  }
+  await expect(rows.nth(2)).toContainText('after relaunch: summary');
+  // One Area: the page's sessions share it rather than each making their own.
+  await expect(rows.nth(2).locator('td').nth(header.indexOf('areas'))).toHaveText('1');
+  expect(errors).toEqual([]);
+});
+
+test('seeds 1,000 devices and scrolls the list to the end', async ({ page }, testInfo) => {
+  // Heavy: desktop Chromium only. Playwright's WebKit on Windows stores blobs far more slowly
+  // than a phone (300 devices in 2 minutes), so Safari's numbers come from the iPhone (E3).
+  test.skip(testInfo.project.name !== 'chromium', 'Heavy: desktop Chromium only');
+  test.setTimeout(180_000);
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('./#/spike/media');
+  await page.getByRole('button', { name: 'Seed 1,000 devices' }).click();
+  await expect(page.getByText(/^Seeded in/)).toBeVisible({ timeout: 120_000 });
+  await page.getByRole('button', { name: 'Scroll the list' }).click();
+  await expect(page.getByText('Scrolled 1000 devices.')).toBeVisible({ timeout: 120_000 });
+
+  const rows = page.locator('.spike-results tbody tr');
+  const header = await page.locator('.spike-results thead th').allTextContents();
+  const scroll = rows.filter({ hasText: 'scale scroll' });
+  const cell = (name: string) => scroll.locator('td').nth(header.indexOf(name));
+  await expect(cell('rowsShown')).toHaveText('1000');
+  await expect(cell('thumbnailsShown')).toHaveText('1000');
+  await expect(cell('pages')).toHaveText('21');
+  await expect(page.getByLabel('Device list').getByText('VFD-1000')).toBeAttached();
+  console.info(
+    `E2 scroll (${testInfo.project.name}): ${await scroll.innerText()}`.replace(/\s+/g, ' '),
+  );
+  expect(errors).toEqual([]);
+});

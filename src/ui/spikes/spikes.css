@@ -31,3 +31,28 @@
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+/* Media device check (E2): the plain device list scrolled by the scale test. */
+.scale-list {
+  height: 60vh;
+  overflow-y: auto;
+  border: 1px solid var(--ion-color-medium, #999);
+  margin-top: 8px;
+}
+
+.scale-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--ion-color-light, #eee);
+}
+
+.scale-thumb {
+  width: 64px;
+  height: 48px;
+  object-fit: cover;
+  background: var(--ion-color-light, #eee);
+  flex: none;
+}

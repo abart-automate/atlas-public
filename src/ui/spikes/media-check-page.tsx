@@ -19,7 +19,9 @@ import {
   type AudioCheck,
   type FullResCheck,
   type RapidCheck,
+  verifyAfterRelaunch,
 } from './media-check.ts';
+import { MediaScaleSection } from './media-scale-section.tsx';
 import { ResultsPanel, type ResultRow } from './results-panel.tsx';
 import { errorText } from './spike-utils.ts';
 
@@ -340,6 +342,18 @@ export default function MediaCheck() {
         >
           Clear check data
         </IonButton>
+        <IonButton
+          disabled={busy}
+          fill="outline"
+          onClick={() =>
+            void act('Check after relaunch', async () => {
+              const result = await verifyAfterRelaunch();
+              setRows((previous) => [...previous, ...result]);
+            })
+          }
+        >
+          Check after relaunch
+        </IonButton>
         <IonNote>{status}</IonNote>
       </section>
       <RapidSection
@@ -355,6 +369,11 @@ export default function MediaCheck() {
           setRows((previous) => [...previous, row]);
         }}
         onRunning={setAudioOn}
+      />
+      <MediaScaleSection
+        onRow={(row) => {
+          setRows((previous) => [...previous, row]);
+        }}
       />
       <ResultsPanel
         spike="media"
