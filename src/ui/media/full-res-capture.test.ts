@@ -44,14 +44,14 @@ const plain = (f: File): Promise<MediaInput> =>
   Promise.resolve({ file: f, fileName: f.name, mime: f.type });
 
 describe('cameraAccept', () => {
-  it('opens the camera for the photo and video kinds a slot takes', () => {
+  it('opens the camera for photos only, whatever else the slot takes', () => {
     expect(cameraAccept(slot(['image']))).toBe('image/*');
-    expect(cameraAccept(slot(['video']))).toBe('video/*');
-    expect(cameraAccept(slot(['image', 'video', 'audio']))).toBe('image/*,video/*');
+    expect(cameraAccept(slot(['image', 'video', 'audio']))).toBe('image/*');
   });
 
-  it('gives no camera to a slot that takes only audio', () => {
+  it('gives no camera to a slot that takes no photos (video is recorded in the app)', () => {
     expect(cameraAccept(slot(['audio']))).toBeUndefined();
+    expect(cameraAccept(slot(['video']))).toBeUndefined();
   });
 });
 
@@ -129,11 +129,9 @@ describe('FullResCapture', () => {
     expect(changes).toBe(0);
   });
 
-  it('will not open on a slot without photos or video, or a missing slot or record', async () => {
+  it('will not open on a slot without photos, or a missing slot or record', async () => {
     const { repository, id } = await setup();
-    await expect(FullResCapture.open(repository, id, 'notes')).rejects.toThrow(
-      'takes no photos or video',
-    );
+    await expect(FullResCapture.open(repository, id, 'notes')).rejects.toThrow('takes no photos');
     await expect(FullResCapture.open(repository, id, 'nope')).rejects.toThrow('not a media slot');
     await expect(FullResCapture.open(repository, 'missing', 'photos')).rejects.toThrow('No record');
   });

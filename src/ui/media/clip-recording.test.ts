@@ -3,12 +3,14 @@ import { createClassRegistry, defineClass } from '../../domain/index.ts';
 import { testDatabase, testSession } from '../../persistence/__fixtures__/test-database.ts';
 import type { MediaInput } from '../../persistence/media-repository.ts';
 import { RecordRepository } from '../../persistence/record-repository.ts';
+import { ClipRecording } from './clip-recording.ts';
 import {
-  AudioRecording,
-  chooseAudioType,
-  type AudioRecorder,
+  AUDIO_TYPE_PREFERENCE,
+  chooseRecordingType,
+  VIDEO_TYPE_PREFERENCE,
+  type Recorder,
   type StartRecorder,
-} from './audio-recording.ts';
+} from './media-recorders.ts';
 import { baseMimeType, captureFileName, extensionFor } from './capture-names.ts';
 
 const album = defineClass({
@@ -30,6 +32,14 @@ const album = defineClass({
       type: 'mediaSlot',
       label: 'Photos',
       accepts: ['image'],
+      required: false,
+      hidden: false,
+    },
+    {
+      id: 'clips',
+      type: 'mediaSlot',
+      label: 'Clips',
+      accepts: ['video'],
       required: false,
       hidden: false,
     },
@@ -57,7 +67,7 @@ function fakeRecorder(type = 'audio/mp4; codecs=mp4a.40.2') {
   const log = { started: 0, cancelled: 0 };
   const start: StartRecorder = () => {
     log.started += 1;
-    const recorder: AudioRecorder = {
+    const recorder: Recorder = {
       stop: () => Promise.resolve(new Blob([Uint8Array.of(7, 7, 7)], { type })),
       cancel: () => {
         log.cancelled += 1;
@@ -78,15 +88,27 @@ function clock(stepMs: number, start = new Date(2026, 11, 12, 14, 0, 0, 0)) {
   };
 }
 
-describe('chooseAudioType', () => {
-  it('prefers AAC in MP4, then WebM and Ogg with Opus', () => {
-    expect(chooseAudioType(() => true)).toBe('audio/mp4;codecs=mp4a.40.2');
-    expect(chooseAudioType((t) => t.startsWith('audio/webm'))).toBe('audio/webm;codecs=opus');
-    expect(chooseAudioType((t) => t === 'audio/ogg;codecs=opus')).toBe('audio/ogg;codecs=opus');
+describe('chooseRecordingType', () => {
+  const audio = (isSupported: (type: string) => boolean) =>
+    chooseRecordingType(AUDIO_TYPE_PREFERENCE, isSupported);
+
+  it('prefers AAC in MP4 for audio, then WebM and Ogg with Opus', () => {
+    expect(audio(() => true)).toBe('audio/mp4;codecs=mp4a.40.2');
+    expect(audio((t) => t.startsWith('audio/webm'))).toBe('audio/webm;codecs=opus');
+    expect(audio((t) => t === 'audio/ogg;codecs=opus')).toBe('audio/ogg;codecs=opus');
+  });
+
+  it('prefers H.264 in MP4 for video, then WebM', () => {
+    expect(chooseRecordingType(VIDEO_TYPE_PREFERENCE, () => true)).toBe(
+      'video/mp4;codecs=avc1.640028,mp4a.40.2',
+    );
+    expect(chooseRecordingType(VIDEO_TYPE_PREFERENCE, (t) => t.startsWith('video/webm'))).toBe(
+      'video/webm;codecs=vp9,opus',
+    );
   });
 
   it('leaves the choice to the browser when none is supported', () => {
-    expect(chooseAudioType(() => false)).toBeUndefined();
+    expect(audio(() => false)).toBeUndefined();
   });
 });
 
@@ -106,11 +128,12 @@ describe('capture names', () => {
   });
 });
 
-describe('AudioRecording', () => {
+describe('ClipRecording', () => {
   it('saves a recording as the slot’s next item, named and stamped by its start', async () => {
     const { repository, id } = await setup();
     const { start } = fakeRecorder();
-    const recording = await AudioRecording.open(repository, id, 'notes', {
+    const recording = await ClipRecording.open(repository, id, 'notes', {
+      kind: 'audio',
       start,
       prepare: plain,
       now: clock(12_300),
@@ -136,9 +159,25 @@ describe('AudioRecording', () => {
     });
   });
 
+  it('saves a video as VID_… with its type and the moment it started', async () => {
+    const { repository, id } = await setup();
+    const recording = await ClipRecording.open(repository, id, 'clips', {
+      kind: 'video',
+      start: fakeRecorder('video/mp4; codecs=avc1.42000a,mp4a.40.2').start,
+      prepare: plain,
+      now: clock(30_000),
+    });
+    await recording.start();
+    const outcome = await recording.stop();
+    expect(outcome).toMatchObject({ ok: true, fileName: 'VID_20261212_140000_000.mp4' });
+    const [item] = await repository.media.inSlot(id, 'clips');
+    expect(item).toMatchObject({ kind: 'video', mime: 'video/mp4', durationSec: 30 });
+  });
+
   it('keeps the length the file reports', async () => {
     const { repository, id } = await setup();
-    const recording = await AudioRecording.open(repository, id, 'notes', {
+    const recording = await ClipRecording.open(repository, id, 'notes', {
+      kind: 'audio',
       start: fakeRecorder().start,
       prepare: async (f) => ({ ...(await plain(f)), durationSec: 4.25 }),
       now: clock(60_000),
@@ -152,7 +191,8 @@ describe('AudioRecording', () => {
   it('throws the recording away on cancel, also while the microphone opens', async () => {
     const { repository, id } = await setup();
     const { start, log } = fakeRecorder();
-    const recording = await AudioRecording.open(repository, id, 'notes', {
+    const recording = await ClipRecording.open(repository, id, 'notes', {
+      kind: 'audio',
       start,
       prepare: plain,
     });
@@ -174,7 +214,8 @@ describe('AudioRecording', () => {
 
   it('is idle again when the microphone is refused', async () => {
     const { repository, id } = await setup();
-    const recording = await AudioRecording.open(repository, id, 'notes', {
+    const recording = await ClipRecording.open(repository, id, 'notes', {
+      kind: 'audio',
       start: () => Promise.reject(new Error('Permission denied')),
     });
     await expect(recording.start()).rejects.toThrow('Permission denied');
@@ -183,7 +224,8 @@ describe('AudioRecording', () => {
 
   it('refuses a second start and a stop with nothing recording', async () => {
     const { repository, id } = await setup();
-    const recording = await AudioRecording.open(repository, id, 'notes', {
+    const recording = await ClipRecording.open(repository, id, 'notes', {
+      kind: 'audio',
       start: fakeRecorder().start,
       prepare: plain,
     });
@@ -196,7 +238,8 @@ describe('AudioRecording', () => {
     const { repository, id } = await setup();
     const failing: StartRecorder = () =>
       Promise.resolve({ stop: () => Promise.reject(new Error('lost')), cancel: () => {} });
-    const recording = await AudioRecording.open(repository, id, 'notes', {
+    const recording = await ClipRecording.open(repository, id, 'notes', {
+      kind: 'audio',
       start: failing,
       now: clock(0),
     });
@@ -207,7 +250,8 @@ describe('AudioRecording', () => {
       error: 'No recording: lost',
     });
 
-    const untyped = await AudioRecording.open(repository, id, 'notes', {
+    const untyped = await ClipRecording.open(repository, id, 'notes', {
+      kind: 'audio',
       start: fakeRecorder('').start,
       prepare: plain,
     });
@@ -220,7 +264,8 @@ describe('AudioRecording', () => {
 
   it('stops telling a subscriber after unsubscribe', async () => {
     const { repository, id } = await setup();
-    const recording = await AudioRecording.open(repository, id, 'notes', {
+    const recording = await ClipRecording.open(repository, id, 'notes', {
+      kind: 'audio',
       start: fakeRecorder().start,
       prepare: plain,
     });
@@ -233,6 +278,11 @@ describe('AudioRecording', () => {
 
   it('will not open on a slot that takes no audio', async () => {
     const { repository, id } = await setup();
-    await expect(AudioRecording.open(repository, id, 'photos')).rejects.toThrow('takes no audio');
+    await expect(ClipRecording.open(repository, id, 'photos', { kind: 'audio' })).rejects.toThrow(
+      'takes no audio',
+    );
+    await expect(ClipRecording.open(repository, id, 'clips', { kind: 'video' })).rejects.toThrow(
+      'A video recorder is needed',
+    );
   });
 });

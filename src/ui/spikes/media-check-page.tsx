@@ -1,7 +1,7 @@
 /**
  * Phase 3 media device check (E2): pick photos, videos and audio from Photos or Files, take
  * photos with the phone camera (Full-res, then "Take another") or with the in-app camera (Rapid),
- * or record a voice note; each is saved through the real
+ * or record a video or a voice note in the app; each is saved through the real
  * media pipeline into a database of its own and compared with its source.
  *
  * @packageDocumentation
@@ -9,14 +9,16 @@
 import { IonButton, IonNote } from '@ionic/react';
 import { useEffect, useRef, useState } from 'react';
 import { startCamera, type CameraShooter } from '../media/camera-device.ts';
+import type { ClipKind } from '../media/clip-recording.ts';
+import { startBrowserRecorder, videoRecorder } from '../media/media-recorders.ts';
 import { MAX_PENDING_SHOTS } from '../media/rapid-capture.ts';
 import {
   clearMediaCheck,
   importAndVerify,
-  startAudioCheck,
+  startClipCheck,
   startFullResCheck,
   startRapidCheck,
-  type AudioCheck,
+  type ClipCheck,
   type FullResCheck,
   type RapidCheck,
   verifyAfterRelaunch,
@@ -128,9 +130,30 @@ function RapidSection({ onRow, onRunning }: RapidSectionProps) {
   );
 }
 
-/** Voice recording: record, then stop to save it (or cancel). */
-function AudioSection({ onRow, onRunning }: RapidSectionProps) {
-  const [check, setCheck] = useState<AudioCheck>();
+/** Props for {@link ClipSection}. */
+interface ClipSectionProps extends RapidSectionProps {
+  readonly kind: ClipKind;
+}
+
+/** What each recording section says. */
+const CLIP_TEXT = {
+  audio: {
+    intro: 'Voice note: record a few seconds, then stop to save it.',
+    record: 'Record audio',
+    opening: 'Opening the microphone…',
+  },
+  video: {
+    intro: 'Video (1080p, 5 Mbit/s): record about 10 seconds, then stop to save it.',
+    record: 'Record video (in app)',
+    opening: 'Opening the camera…',
+  },
+} as const;
+
+/** Recording a voice note or a video: record, then stop to save it (or cancel). */
+function ClipSection({ kind, onRow, onRunning }: ClipSectionProps) {
+  const preview = useRef<HTMLVideoElement>(null);
+  const text = CLIP_TEXT[kind];
+  const [check, setCheck] = useState<ClipCheck>();
   const [busy, setBusy] = useState(false);
   const [startedAt, setStartedAt] = useState(0);
   const [seconds, setSeconds] = useState(0);
@@ -147,7 +170,7 @@ function AudioSection({ onRow, onRunning }: RapidSectionProps) {
     };
   }, [check, startedAt]);
   // A recording left running when the page closes is thrown away.
-  const live = useRef<AudioCheck>(undefined);
+  const live = useRef<ClipCheck>(undefined);
   useEffect(
     () => () => {
       live.current?.cancel();
@@ -168,8 +191,12 @@ function AudioSection({ onRow, onRunning }: RapidSectionProps) {
 
   const record = () =>
     run(async () => {
-      setNote('Opening the microphone…');
-      const started = await startAudioCheck();
+      setNote(text.opening);
+      const element = preview.current;
+      const started = await startClipCheck(
+        kind,
+        kind === 'video' && element !== null ? videoRecorder(element) : startBrowserRecorder,
+      );
       live.current = started;
       setCheck(started);
       setStartedAt(performance.now());
@@ -196,10 +223,13 @@ function AudioSection({ onRow, onRunning }: RapidSectionProps) {
 
   return (
     <section className="spike-section">
-      <p>Voice note: record a few seconds, then stop to save it.</p>
+      <p>{text.intro}</p>
+      {kind === 'video' && (
+        <video ref={preview} autoPlay playsInline muted hidden={check === undefined} />
+      )}
       {check === undefined ? (
         <IonButton disabled={busy} onClick={() => void record()}>
-          Record audio
+          {text.record}
         </IonButton>
       ) : (
         <>
@@ -231,6 +261,7 @@ export default function MediaCheck() {
   const [busy, setBusy] = useState(false);
   const [rapidOn, setRapidOn] = useState(false);
   const [audioOn, setAudioOn] = useState(false);
+  const [videoOn, setVideoOn] = useState(false);
   const [status, setStatus] = useState('');
 
   // The capture session opens with the page, not on the tap: Safari opens the camera only when
@@ -327,7 +358,7 @@ export default function MediaCheck() {
         </IonButton>
         <IonButton
           // Clear waits for the Full-res session, so it never deletes the database under it.
-          disabled={busy || rapidOn || audioOn || fullRes === undefined}
+          disabled={busy || rapidOn || audioOn || videoOn || fullRes === undefined}
           fill="outline"
           onClick={() =>
             void act('Clear', async () => {
@@ -363,8 +394,17 @@ export default function MediaCheck() {
         }}
         onRunning={setRapidOn}
       />
-      <AudioSection
+      <ClipSection
+        key={`video-${String(generation)}`}
+        kind="video"
+        onRow={(row) => {
+          setRows((previous) => [...previous, row]);
+        }}
+        onRunning={setVideoOn}
+      />
+      <ClipSection
         key={`audio-${String(generation)}`}
+        kind="audio"
         onRow={(row) => {
           setRows((previous) => [...previous, row]);
         }}

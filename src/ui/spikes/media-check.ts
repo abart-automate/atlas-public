@@ -10,11 +10,8 @@ import { CLASSES, MIGRATIONS } from '../../domain/index.ts';
 import { AtlasDatabase } from '../../persistence/database.ts';
 import { RecordRepository } from '../../persistence/record-repository.ts';
 import { BROWSER_DECODERS } from '../media/decoders.ts';
-import {
-  AudioRecording,
-  startBrowserRecorder,
-  type StartRecorder,
-} from '../media/audio-recording.ts';
+import { ClipRecording, type ClipKind } from '../media/clip-recording.ts';
+import { startBrowserRecorder, type StartRecorder } from '../media/media-recorders.ts';
 import { FullResCapture } from '../media/full-res-capture.ts';
 import { importFiles } from '../media/import-files.ts';
 import { RapidCapture, type RapidCamera } from '../media/rapid-capture.ts';
@@ -275,18 +272,22 @@ export async function startRapidCheck(camera: RapidCamera): Promise<RapidCheck> 
   }
 }
 
-/** One voice recording into the check's Area: start, then stop (saved and checked) or cancel. */
-export interface AudioCheck {
+/**
+ * One recording (voice note or video) into the check's Area: start, then stop (saved and checked)
+ * or cancel.
+ */
+export interface ClipCheck {
   /** Stops, saves and checks the recording against the recorder's bytes; closes the database. */
   stop(): Promise<ResultRow>;
   /** Throws the recording away and closes the database. */
   cancel(): void;
 }
 
-/** Opens the microphone and starts a recording into the check's Area. */
-export async function startAudioCheck(
+/** Opens the microphone (and camera) and starts a recording of `kind` into the check's Area. */
+export async function startClipCheck(
+  kind: ClipKind,
   start: StartRecorder = startBrowserRecorder,
-): Promise<AudioCheck> {
+): Promise<ClipCheck> {
   const { db, repository } = openRepository();
   let recorded: Blob | undefined;
   const recording: StartRecorder = async () => {
@@ -302,7 +303,8 @@ export async function startAudioCheck(
     };
   };
   try {
-    const session = await AudioRecording.open(repository, await checkArea(repository), SLOT, {
+    const session = await ClipRecording.open(repository, await checkArea(repository), SLOT, {
+      kind,
       start: recording,
     });
     await session.start();
@@ -316,7 +318,7 @@ export async function startAudioCheck(
             recorded === undefined
               ? undefined
               : new File([recorded], outcome.fileName, { type: recorded.type });
-          return { mode: 'audio', ...(await verifyRow(repository, outcome, source, ms)) };
+          return { mode: kind, ...(await verifyRow(repository, outcome, source, ms)) };
         } finally {
           db.close();
         }

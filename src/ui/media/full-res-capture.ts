@@ -21,19 +21,15 @@ import {
   type SlotTarget,
 } from './save-to-slot.ts';
 
-// ANDROID-RISK: R-04 (Chrome may discard the tab while the camera app is open, losing that shot),
-// R-08 (`capture` with `image/*,video/*` may not offer a photo/video switch on Android).
-
-/** The camera opens for photos and video only; audio is recorded in the app. */
-const CAMERA_KINDS = ['image', 'video'] as const;
+// ANDROID-RISK: R-04 (Chrome may discard the tab while the camera app is open, losing that shot).
 
 /**
- * The `accept` value for the camera input of `slot` (`image/*`, `video/*` or both), or `undefined`
- * when the slot takes neither, so it has no camera button.
+ * The `accept` value for the camera input of `slot`: `image/*`, or `undefined` when the slot takes
+ * no photos, so it has no camera button. Photos only (DECISIONS › Video route): video through the
+ * file input arrives at 360 × 480 on the iPhone, so video is recorded in the app instead.
  */
 export function cameraAccept(slot: MediaSlotField): string | undefined {
-  const types = CAMERA_KINDS.filter((kind) => slot.accepts.includes(kind)).map((k) => `${k}/*`);
-  return types.length === 0 ? undefined : types.join(',');
+  return slot.accepts.includes('image') ? 'image/*' : undefined;
 }
 
 /** What a capture screen shows: whether a shot is being saved, and every shot so far. */
@@ -65,7 +61,7 @@ export class FullResCapture {
 
   private constructor(target: SlotTarget, prepare: PrepareFile) {
     const accept = cameraAccept(target.slot);
-    if (accept === undefined) throw new Error(`"${target.slotPath}" takes no photos or video`);
+    if (accept === undefined) throw new Error(`"${target.slotPath}" takes no photos`);
     this.accept = accept;
     this.#target = target;
     this.#prepare = prepare;

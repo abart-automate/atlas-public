@@ -1,17 +1,18 @@
 /**
- * Audio recording into a media slot with `MediaRecorder` (DECISIONS › Audio format): AAC in MP4
- * when the browser records it, otherwise the first supported type. A finished recording is saved
- * through the media repository at once, as its own transaction and undo step (save-per-shot).
- * While recording, the audio is held in memory: closing the app mid-recording loses that clip
- * only.
+ * Recording a voice note or a video into a media slot (DECISIONS › Audio format, Video route):
+ * start, then stop or cancel. A finished recording is saved through the media repository at once,
+ * as its own transaction and undo step (save-per-shot). While recording it is held in memory:
+ * closing the app mid-recording loses that clip only.
  *
- * Logic without a screen: the recorder is injected ({@link StartRecorder}), so tests use a fake;
- * the hidden `#/spike/media` page drives it now, and the media slot control in Phase 5.
+ * Logic without a screen: the recorder is injected ({@link StartRecorder}; the browser's are in
+ * `media-recorders.ts`), so tests use a fake; the hidden `#/spike/media` page drives it now, and
+ * the media slot control in Phase 5.
  *
  * @packageDocumentation
  */
 import type { RecordRepository } from '../../persistence/record-repository.ts';
 import { baseMimeType, captureFileName } from './capture-names.ts';
+import { startBrowserRecorder, type Recorder, type StartRecorder } from './media-recorders.ts';
 import { prepareMedia } from './prepare-media.ts';
 import {
   openSlot,
@@ -21,83 +22,18 @@ import {
   type SlotTarget,
 } from './save-to-slot.ts';
 
-// ANDROID-RISK: R-06 (Chrome on Android may record only WebM/Opus; whether the iPhone plays it is
-// unchecked).
+/** What can be recorded, and how its files are named. */
+const KINDS = {
+  audio: { prefix: 'AUDIO', fallback: 'audio', device: 'microphone' },
+  video: { prefix: 'VID', fallback: 'video', device: 'camera' },
+} as const;
 
-/** Recording types in order of preference: AAC in MP4 plays on every target (spike C4). */
-export const AUDIO_TYPE_PREFERENCE = [
-  'audio/mp4;codecs=mp4a.40.2',
-  'audio/mp4',
-  'audio/webm;codecs=opus',
-  'audio/webm',
-  'audio/ogg;codecs=opus',
-] as const;
-
-/**
- * The first type in {@link AUDIO_TYPE_PREFERENCE} that `isSupported` accepts, or `undefined` to let
- * the browser pick its own.
- */
-export function chooseAudioType(isSupported: (type: string) => boolean): string | undefined {
-  return AUDIO_TYPE_PREFERENCE.find((type) => isSupported(type));
-}
-
-/** A recording in progress. */
-export interface AudioRecorder {
-  /** Ends the recording and gives the audio, typed by the recorder. */
-  stop(): Promise<Blob>;
-  /** Ends the recording and throws the audio away. */
-  cancel(): void;
-}
-
-/** Opens the microphone and starts recording. */
-export type StartRecorder = () => Promise<AudioRecorder>;
-
-/** How often the recorder hands over data while recording, in ms. */
-const CHUNK_MS = 1000;
-
-/** The browser's recorder: the microphone through `MediaRecorder`, in the preferred type. */
-export const startBrowserRecorder: StartRecorder = async () => {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-  const release = () => {
-    stream.getTracks().forEach((track) => {
-      track.stop();
-    });
-  };
-  try {
-    const mimeType = chooseAudioType((type) => MediaRecorder.isTypeSupported(type));
-    const recorder = new MediaRecorder(stream, mimeType === undefined ? {} : { mimeType });
-    const chunks: Blob[] = [];
-    recorder.addEventListener('dataavailable', (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
-    });
-    recorder.start(CHUNK_MS);
-    return {
-      stop: () =>
-        new Promise<Blob>((resolve) => {
-          recorder.addEventListener(
-            'stop',
-            () => {
-              release();
-              resolve(new Blob(chunks, { type: recorder.mimeType }));
-            },
-            { once: true },
-          );
-          recorder.stop();
-        }),
-      cancel: () => {
-        if (recorder.state !== 'inactive') recorder.stop();
-        release();
-      },
-    };
-  } catch (error) {
-    release();
-    throw error;
-  }
-};
+/** What a recording is: a voice note or a video. */
+export type ClipKind = keyof typeof KINDS;
 
 /** What a recording screen shows. */
-export interface AudioState {
-  /** `starting` while the microphone opens; Stop is offered only once `recording`. */
+export interface ClipState {
+  /** `starting` while the microphone or camera opens; Stop is offered only once `recording`. */
   readonly status: 'idle' | 'starting' | 'recording' | 'saving';
   /** When the current recording started, while starting or recording. */
   readonly startedAt?: Date;
@@ -105,9 +41,11 @@ export interface AudioState {
   readonly clips: readonly SaveOutcome[];
 }
 
-/** Options for {@link AudioRecording.open}. */
-export interface AudioOptions {
-  /** Starts a recorder; the browser's by default. */
+/** Options for {@link ClipRecording.open}. */
+export interface ClipOptions {
+  /** What is recorded; the slot must take it. */
+  readonly kind: ClipKind;
+  /** Starts a recorder; for audio, the browser's microphone by default. Required for video. */
   readonly start?: StartRecorder;
   /** Prepares a recording for saving; the browser pipeline by default. */
   readonly prepare?: PrepareFile;
@@ -115,23 +53,25 @@ export interface AudioOptions {
   readonly now?: () => Date;
 }
 
-/** One audio recording session on one media slot that takes audio. */
-export class AudioRecording {
-  #state: AudioState = { status: 'idle', clips: [] };
+/** One recording session (voice notes or video) on one media slot that takes that kind. */
+export class ClipRecording {
+  #state: ClipState = { status: 'idle', clips: [] };
   readonly #listeners = new Set<() => void>();
   readonly #target: SlotTarget;
+  readonly #kind: ClipKind;
   readonly #start: StartRecorder;
   readonly #prepare: PrepareFile;
   readonly #now: () => Date;
-  #recorder: AudioRecorder | undefined;
+  #recorder: Recorder | undefined;
   /** Counts starts and cancels, so a recorder that opens after a cancel is thrown away. */
   #attempt = 0;
 
-  private constructor(target: SlotTarget, options: Required<AudioOptions>) {
-    if (!target.slot.accepts.includes('audio')) {
-      throw new Error(`"${target.slotPath}" takes no audio`);
+  private constructor(target: SlotTarget, options: Required<ClipOptions>) {
+    if (!target.slot.accepts.includes(options.kind)) {
+      throw new Error(`"${target.slotPath}" takes no ${options.kind}`);
     }
     this.#target = target;
+    this.#kind = options.kind;
     this.#start = options.start;
     this.#prepare = options.prepare;
     this.#now = options.now;
@@ -139,24 +79,22 @@ export class AudioRecording {
 
   /**
    * Starts a session on the media slot at `slotPath` of record `recordId`. Throws when the slot
-   * does not exist or takes no audio.
+   * does not exist or does not take `kind`, or when video is asked for without a recorder.
    */
   static async open(
     repository: RecordRepository,
     recordId: string,
     slotPath: string,
-    {
-      start = startBrowserRecorder,
-      prepare = prepareMedia,
-      now = () => new Date(),
-    }: AudioOptions = {},
-  ): Promise<AudioRecording> {
+    { kind, start, prepare = prepareMedia, now = () => new Date() }: ClipOptions,
+  ): Promise<ClipRecording> {
+    const recorder = start ?? (kind === 'audio' ? startBrowserRecorder : undefined);
+    if (recorder === undefined) throw new Error(`A ${kind} recorder is needed`);
     const target = await openSlot(repository, recordId, slotPath);
-    return new AudioRecording(target, { start, prepare, now });
+    return new ClipRecording(target, { kind, start: recorder, prepare, now });
   }
 
   /** The current state; a new object after every change. */
-  get state(): AudioState {
+  get state(): ClipState {
     return this.#state;
   }
 
@@ -167,9 +105,9 @@ export class AudioRecording {
   };
 
   /**
-   * Opens the microphone and starts recording. Throws when a recording is already running or
-   * being saved, or when the microphone cannot be opened (permission refused): the session is
-   * then idle again.
+   * Opens the microphone (and camera) and starts recording. Throws when a recording is already
+   * running or being saved, or when the device cannot be opened (permission refused): the session
+   * is then idle again.
    */
   async start(): Promise<void> {
     if (this.#state.status !== 'idle') throw new Error('A recording is already running');
@@ -179,7 +117,7 @@ export class AudioRecording {
     this.#set({ status: 'starting', startedAt });
     try {
       const recorder = await this.#start();
-      // Cancelled while the microphone was opening.
+      // Cancelled while the device was opening.
       if (attempt !== this.#attempt) {
         recorder.cancel();
         return;
@@ -206,7 +144,8 @@ export class AudioRecording {
     this.#recorder = undefined;
     this.#set({ status: 'saving' });
     let outcome: SaveOutcome;
-    const fileName = (type: string) => captureFileName('AUDIO', startedAt, type, 'audio');
+    const { prefix, fallback } = KINDS[this.#kind];
+    const fileName = (type: string) => captureFileName(prefix, startedAt, type, fallback);
     try {
       const blob = await recorder.stop();
       const seconds = Math.max(0, (this.#now().getTime() - startedAt.getTime()) / 1000);
@@ -236,7 +175,7 @@ export class AudioRecording {
   }
 
   /**
-   * Ends the recording without saving it, also while the microphone is still opening. Does
+   * Ends the recording without saving it, also while the device is still opening. Does
    * nothing when nothing is being recorded.
    */
   cancel(): void {
@@ -247,7 +186,7 @@ export class AudioRecording {
     this.#set({ status: 'idle', startedAt: undefined });
   }
 
-  #set(change: { readonly [K in keyof AudioState]?: AudioState[K] | undefined }): void {
+  #set(change: { readonly [K in keyof ClipState]?: ClipState[K] | undefined }): void {
     const { startedAt, ...rest } = { ...this.#state, ...change };
     const status = rest.status ?? this.#state.status;
     const clips = rest.clips ?? this.#state.clips;

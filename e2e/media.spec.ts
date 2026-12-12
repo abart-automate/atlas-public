@@ -112,7 +112,7 @@ test('Full-res capture saves each shot, then offers "Take another"', async ({ pa
   const camera = page.getByLabel('Take a photo');
   await expect(page.getByRole('button', { name: 'Take photo (Full-res)' })).toBeEnabled();
   await expect(camera).toHaveAttribute('capture', 'environment');
-  await expect(camera).toHaveAttribute('accept', 'image/*,video/*');
+  await expect(camera).toHaveAttribute('accept', 'image/*');
 
   await camera.setInputFiles({
     name: 'image.jpg',
@@ -332,6 +332,7 @@ test('imports a video with its size and a poster thumbnail, promptly', async ({ 
     buffer: video.buffer,
   });
   await expect(page.getByText('Import 1: done.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.spike-results tbody tr')).toHaveCount(1);
   const header = await page.locator('.spike-results thead th').allTextContents();
   const row = page.locator('.spike-results tbody tr').nth(0);
   const cell = (name: string) => row.locator('td').nth(header.indexOf(name));
@@ -340,4 +341,32 @@ test('imports a video with its size and a poster thumbnail, promptly', async ({ 
   await expect(cell('thumbnail')).toHaveText('320×240');
   // The save no longer waits out a decoder timeout.
   expect(Number(await cell('saveMs').innerText())).toBeLessThan(5_000);
+});
+
+test('records a video in the app and saves it with a poster thumbnail', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium has a fake camera in Playwright');
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('./#/spike/media');
+  await page.getByRole('button', { name: 'Clear check data' }).click();
+  await expect(page.getByText('Clear: done.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Record video (in app)' }).click();
+  await expect(page.getByText(/Recording\. [2-9] s/)).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Stop and save' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.spike-results tbody tr')).toHaveCount(1);
+
+  const header = await page.locator('.spike-results thead th').allTextContents();
+  const row = page.locator('.spike-results tbody tr').nth(0);
+  const cell = (name: string) => row.locator('td').nth(header.indexOf(name));
+  await expect(cell('mode')).toHaveText('video');
+  await expect(cell('sameBytes')).toHaveText('true');
+  await expect(cell('file')).toHaveText(/^VID_\d{8}_\d{6}_\d{3}\.(mp4|webm)$/);
+  await expect(cell('size')).toHaveText('1920×1080');
+  await expect(cell('thumbnail')).toHaveText('320×180');
+  expect(errors).toEqual([]);
 });
