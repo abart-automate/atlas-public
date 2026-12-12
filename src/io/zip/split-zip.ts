@@ -1,10 +1,11 @@
 /**
- * The split ZIP export (Phase 4 B1): streams `manifest.json`, `data.json` and the media files
- * into ZIP parts with fflate, one file at a time, so memory holds about one file's chunks plus
- * what the part sink keeps (DECISIONS › Large exports). A part closes when the next file would
- * pass the part size; a file is never split, so every part is a ZIP that opens on its own, and a
- * file larger than the part size gets a part of its own. Every part ends with `part.json`
- * listing its files with their sizes and CRC-32.
+ * The split ZIP export (Phase 4 B1): streams the media files into ZIP parts with fflate, one
+ * file at a time, so memory holds about one file's chunks plus what the part sink keeps
+ * (DECISIONS › Large exports). A part closes when the next file would pass the part size; a file
+ * is never split, so every part is a ZIP that opens on its own, and a file larger than the part
+ * size gets a part of its own. The last part then takes `manifest.json` and `data.json`, written
+ * only once every file is, so the data can describe the files as exported (a reduced photo's
+ * size). Every part ends with `part.json` listing its files with their sizes and CRC-32.
  *
  * Where a part's bytes wait until it is sent (memory, or staged in IndexedDB) is the sink's
  * business, chosen from spike C6.
@@ -23,6 +24,11 @@ export const DEFAULT_PART_BYTES = 500 * 1024 * 1024;
 export interface ExportFile {
   readonly path: string;
   readonly blob: Blob;
+  /**
+   * Turns the stored blob into what is written (a reduced photo), just before writing it, so only
+   * one prepared file is in memory at a time. Its size counts toward the part.
+   */
+  readonly prepare?: (blob: Blob) => Promise<Blob>;
 }
 
 /** A media file the export should hold but whose blob is not stored. */
@@ -53,10 +59,10 @@ export interface ZipPart {
 /** What to write. */
 export interface SplitZipInput {
   readonly exportId: string;
-  readonly manifestText: string;
-  readonly dataText: string;
+  /** The manifest and data, made once every file is written (for the last part). */
+  readonly texts: () => Promise<{ readonly manifestText: string; readonly dataText: string }>;
   readonly files: readonly ExportFile[];
-  /** Largest part, counted as the files' own sizes. */
+  /** Largest part, counted as the media files' sizes (the last part adds the JSON files). */
   readonly partBytes?: number;
   /** Modification time stamped on every entry (the export's time). */
   readonly mtime: Date;
@@ -164,7 +170,9 @@ export async function writeSplitZip(input: SplitZipInput): Promise<ZipPart[]> {
   const parts: ZipPart[] = [];
   let next = 0;
   let written = { files: 0, bytes: 0 };
-  do {
+  // A file prepared for a part it did not fit in, carried over to the next part.
+  let carried: Blob | undefined;
+  for (;;) {
     const number = parts.length + 1;
     const sink = openPart(number);
     const failure: { error?: Error } = {};
@@ -173,22 +181,24 @@ export async function writeSplitZip(input: SplitZipInput): Promise<ZipPart[]> {
       else sink.push(chunk);
     });
     const listed: PartIndex['files'][number][] = [];
-    const json = async (name: string, text: string) => {
+    const deflated = async (name: string, text: string) => {
       const entry = new ZipDeflate(name, { level: 6 });
       entry.mtime = input.mtime;
-      listed.push({ path: name, ...(await writeEntry(zip, entry, encoder.encode(text), sink)) });
+      return writeEntry(zip, entry, encoder.encode(text), sink);
     };
-    if (number === 1) {
-      await json(MANIFEST_FILE, input.manifestText);
-      await json(DATA_FILE, input.dataText);
-    }
-    let size = listed.reduce((sum, file) => sum + file.bytes, 0);
+    let size = 0;
     while (next < input.files.length) {
       const file = input.files[next] as ExportFile; // next < length
-      if (listed.length > 0 && size + file.blob.size > partBytes) break;
+      const blob =
+        carried ?? (file.prepare === undefined ? file.blob : await file.prepare(file.blob));
+      carried = undefined;
+      if (listed.length > 0 && size + blob.size > partBytes) {
+        carried = blob;
+        break;
+      }
       const entry = new ZipPassThrough(file.path);
       entry.mtime = input.mtime;
-      const result = await writeEntry(zip, entry, file.blob, sink);
+      const result = await writeEntry(zip, entry, blob, sink);
       listed.push({ path: file.path, ...result });
       size += result.bytes;
       next += 1;
@@ -196,18 +206,17 @@ export async function writeSplitZip(input: SplitZipInput): Promise<ZipPart[]> {
       input.onProgress?.({ ...written, part: number });
     }
     const last = next >= input.files.length;
+    if (last) {
+      const { manifestText, dataText } = await input.texts();
+      listed.push({ path: MANIFEST_FILE, ...(await deflated(MANIFEST_FILE, manifestText)) });
+      listed.push({ path: DATA_FILE, ...(await deflated(DATA_FILE, dataText)) });
+    }
     const index: PartIndex = { exportId: input.exportId, part: number, last, files: listed };
-    const indexEntry = new ZipDeflate(PART_FILE, { level: 6 });
-    indexEntry.mtime = input.mtime;
-    await writeEntry(zip, indexEntry, encoder.encode(JSON.stringify(index)), sink);
+    await deflated(PART_FILE, JSON.stringify(index));
     zip.end();
     if (failure.error !== undefined) throw failure.error;
-    parts.push({
-      number,
-      last,
-      blob: await sink.finish(),
-      files: listed.map((file) => file.path),
-    });
-  } while (next < input.files.length);
+    parts.push({ number, last, blob: await sink.finish(), files: listed.map((file) => file.path) });
+    if (last) break;
+  }
   return parts;
 }

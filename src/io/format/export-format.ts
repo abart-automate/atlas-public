@@ -4,9 +4,10 @@
  * Phase 4 planning).
  *
  * - A **JSON export** is one file: `{ manifest, data }`, with no media bytes.
- * - A **ZIP export** is one or more parts. Part 1 starts with `manifest.json` and `data.json`;
- *   every part ends with `part.json`, which lists that part's files with their sizes and CRC-32,
- *   and says whether it is the last part (so a missing part is noticed).
+ * - A **ZIP export** is one or more parts of media files. The last part also holds
+ *   `manifest.json` and `data.json`, written once every file is (so the data describes the files
+ *   as exported). Every part ends with `part.json`, which lists that part's files with their sizes
+ *   and CRC-32, and says whether it is the last part (so a missing part is noticed).
  *
  * Derived stores (links, summaries, roll-ups), history and device settings (overrides, list
  * columns, theme, name) are never exported.

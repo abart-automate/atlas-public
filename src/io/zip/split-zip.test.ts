@@ -36,10 +36,12 @@ async function indexOf(part: ZipPart): Promise<PartIndex> {
   return parsed.value;
 }
 
+const MANIFEST = '{"manifest":true}';
+const DATA = JSON.stringify({ records: ['x'.repeat(5000)] });
+
 const base = {
   exportId: 'e1',
-  manifestText: '{"manifest":true}',
-  dataText: JSON.stringify({ records: ['x'.repeat(5000)] }),
+  texts: () => Promise.resolve({ manifestText: MANIFEST, dataText: DATA }),
   mtime: new Date(2026, 11, 12, 14, 5),
 };
 
@@ -56,16 +58,16 @@ describe('crc32', () => {
 });
 
 describe('writeSplitZip', () => {
-  it('writes one part with the manifest, data, files and an index', async () => {
+  it('writes one part with the files, then the manifest, data and an index', async () => {
     const files = [file('media/a.jpg', 300, 1), file('thumbs/a.jpg', 40, 2)];
     const parts = await writeSplitZip({ ...base, files });
     expect(parts).toHaveLength(1);
     const [part] = parts as [ZipPart];
     expect(part).toMatchObject({ number: 1, last: true });
-    expect(part.files).toEqual(['manifest.json', 'data.json', 'media/a.jpg', 'thumbs/a.jpg']);
+    expect(part.files).toEqual(['media/a.jpg', 'thumbs/a.jpg', 'manifest.json', 'data.json']);
     const content = await entries(part);
-    expect(strFromU8(content['manifest.json'] as Uint8Array)).toBe(base.manifestText);
-    expect(strFromU8(content['data.json'] as Uint8Array)).toBe(base.dataText);
+    expect(strFromU8(content['manifest.json'] as Uint8Array)).toBe(MANIFEST);
+    expect(strFromU8(content['data.json'] as Uint8Array)).toBe(DATA);
     expect(content['media/a.jpg']).toEqual(bytes(300, 1));
     const index = await indexOf(part);
     expect(index).toMatchObject({ exportId: 'e1', part: 1, last: true });
@@ -85,15 +87,14 @@ describe('writeSplitZip', () => {
     const progress: number[] = [];
     const parts = await writeSplitZip({
       ...base,
-      dataText: '{}',
       files,
       partBytes: 1000,
       onProgress: ({ files: done }) => progress.push(done),
     });
     expect(parts.map((part) => part.files)).toEqual([
-      ['manifest.json', 'data.json', 'media/1.jpg', 'media/2.jpg'],
+      ['media/1.jpg', 'media/2.jpg'],
       ['media/big.mp4'],
-      ['media/3.jpg'],
+      ['media/3.jpg', 'manifest.json', 'data.json'],
     ]);
     expect(parts.map((part) => part.last)).toEqual([false, false, true]);
     expect((await indexOf(parts[2] as ZipPart)).part).toBe(3);
@@ -103,22 +104,51 @@ describe('writeSplitZip', () => {
     expect(Object.keys(big)).toEqual(['media/big.mp4', 'part.json']);
   });
 
-  it('puts the data alone in part 1 when the first file would not fit', async () => {
-    const parts = await writeSplitZip({
-      ...base,
-      files: [file('media/1.jpg', 900)],
-      partBytes: 1000,
-    });
+  it('prepares each file once, just before writing, and splits by the prepared size', async () => {
+    const prepared: string[] = [];
+    const shrink = (path: string) => (blob: Blob) => {
+      prepared.push(path);
+      return Promise.resolve(blob.slice(0, 300));
+    };
+    const files = [
+      { ...file('media/1.jpg', 900), prepare: shrink('1') },
+      { ...file('media/2.jpg', 900), prepare: shrink('2') },
+      { ...file('media/3.jpg', 900), prepare: shrink('3') },
+      file('media/4.jpg', 900),
+    ];
+    const parts = await writeSplitZip({ ...base, files, partBytes: 1000 });
+    expect(prepared).toEqual(['1', '2', '3']);
     expect(parts.map((part) => part.files)).toEqual([
-      ['manifest.json', 'data.json'],
-      ['media/1.jpg'],
+      ['media/1.jpg', 'media/2.jpg', 'media/3.jpg'],
+      ['media/4.jpg', 'manifest.json', 'data.json'],
     ]);
+    expect((await entries(parts[0] as ZipPart))['media/3.jpg']).toEqual(bytes(300, 1));
+  });
+
+  it('writes the manifest and data only after every file', async () => {
+    const order: string[] = [];
+    const files = [
+      {
+        ...file('media/1.jpg', 10),
+        prepare: (blob: Blob) => {
+          order.push('file');
+          return Promise.resolve(blob);
+        },
+      },
+    ];
+    const texts = () => {
+      order.push('texts');
+      return base.texts();
+    };
+    await writeSplitZip({ ...base, texts, files });
+    expect(order).toEqual(['file', 'texts']);
   });
 
   it('writes only the manifest and data when there are no files', async () => {
     const parts = await writeSplitZip({ ...base, files: [] });
-    expect(parts).toHaveLength(1);
-    expect(parts[0]?.last).toBe(true);
+    expect(parts.map((part) => [part.last, part.files])).toEqual([
+      [true, ['manifest.json', 'data.json']],
+    ]);
   });
 
   it('uses the sink it is given for each part, and refuses repeated paths', async () => {
@@ -137,7 +167,7 @@ describe('writeSplitZip', () => {
       };
     };
     const files = [file('media/1.jpg', 600), file('media/2.jpg', 600)];
-    await writeSplitZip({ ...base, dataText: '{}', files, partBytes: 1000, openPart: sink });
+    await writeSplitZip({ ...base, files, partBytes: 1000, openPart: sink });
     expect(opened).toEqual([1, 2]);
     expect(drains).toBeGreaterThan(4);
     await expect(
