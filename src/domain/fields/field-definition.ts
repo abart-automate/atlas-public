@@ -73,8 +73,17 @@ interface FieldBase<T extends FieldType> {
   readonly when?: FieldCondition;
 }
 
+/**
+ * A format a text field's value should have, such as an IPv4 address. Text that fails it is a
+ * warning, never an error (DECISIONS › IP format).
+ */
+export type TextFormat = 'ipv4' | 'subnetMask';
+
 /** A single-line text field. */
-export type TextField = FieldBase<'text'>;
+export interface TextField extends FieldBase<'text'> {
+  /** The format its text should have; any text is accepted, with a warning when it fails. */
+  readonly format?: TextFormat;
+}
 
 /** A multi-line text field. */
 export type LongTextField = FieldBase<'longText'>;

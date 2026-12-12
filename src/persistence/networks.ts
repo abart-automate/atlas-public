@@ -1,0 +1,80 @@
+/**
+ * Networks as the network checks see them: each Network's protocol and settings, and the ports on
+ * it, found through the link index (a port's Network is a link, DECISIONS › Port networks). Feeds
+ * the validator's `networkOf` and the form's IP prefill.
+ *
+ * @packageDocumentation
+ */
+import {
+  networkFacts,
+  portPrefill,
+  recordPorts,
+  type NetworkFacts,
+  type NetworkPort,
+  type ProtocolRegistry,
+} from '../domain/index.ts';
+import type { AtlasDatabase } from './database.ts';
+import { readableRecord, type RecordSchema } from './stored-records.ts';
+
+/** Questions about Networks, answered from stored records and the link index. */
+export class NetworkQueries {
+  readonly #db: AtlasDatabase;
+  readonly #schema: RecordSchema;
+  readonly #protocols: ProtocolRegistry;
+
+  constructor(db: AtlasDatabase, schema: RecordSchema, protocols: ProtocolRegistry) {
+    this.#db = db;
+    this.#schema = schema;
+    this.#protocols = protocols;
+  }
+
+  /**
+   * The facts of each live Network among `networkIds`: its protocol, its settings and the ports
+   * stored on it, from every live record. A Network that is missing, tombstoned, cannot be read
+   * or has no known protocol is left out, so ports on it are not checked.
+   */
+  async facts(networkIds: readonly string[]): Promise<Map<string, NetworkFacts>> {
+    const db = this.#db;
+    const ids = [...new Set(networkIds)];
+    return db.transaction('r', db.records, db.links, async () => {
+      const found = new Map<string, NetworkFacts>();
+      const networks = (await db.records.bulkGet(ids))
+        .flatMap((row) => (row === undefined ? [] : readableRecord(this.#schema, row)))
+        .filter((network) => !network.deleted);
+      for (const network of networks) {
+        const facts = networkFacts(this.#protocols, network, await this.#portsOn(network.id));
+        if (facts !== undefined) found.set(network.id, facts);
+      }
+      return found;
+    });
+  }
+
+  /**
+   * The starting text of a new port's parameters on Network `networkId`, such as the IP address
+   * prefix `192.168.1.`. For the form only: never stored for the user (DECISIONS › IP prefill).
+   * Empty when the Network is unknown or has no valid subnet.
+   */
+  async portPrefill(networkId: string): Promise<Readonly<Record<string, string>>> {
+    const facts = (await this.facts([networkId])).get(networkId);
+    return facts === undefined ? {} : portPrefill(facts.protocol, facts.settings);
+  }
+
+  /** The ports stored on `networkId`, from the live records whose ports link to it. */
+  async #portsOn(networkId: string): Promise<NetworkPort[]> {
+    const db = this.#db;
+    const links = await db.links.where('toRecordId').equals(networkId).toArray();
+    const holders = [
+      ...new Set(links.filter((l) => l.kind === 'portNetwork').map((l) => l.fromRecordId)),
+    ];
+    const records = (await db.records.bulkGet(holders))
+      .flatMap((row) => (row === undefined ? [] : readableRecord(this.#schema, row)))
+      .filter((record) => !record.deleted);
+    return records.flatMap((record) => {
+      const definition = this.#schema.classes.get(record.classId);
+      if (definition === undefined) return [];
+      return recordPorts(definition, record.data)
+        .filter((port) => port.networkId === networkId)
+        .map((port) => ({ recordId: record.id, portId: port.id, params: port.params }));
+    });
+  }
+}

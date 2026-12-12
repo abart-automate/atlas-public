@@ -5,7 +5,11 @@
  *
  * @packageDocumentation
  */
-import { VLAN_ID_LIMITS, type FieldDefinition } from '../fields/field-definition.ts';
+import {
+  VLAN_ID_LIMITS,
+  type FieldDefinition,
+  type TextFormat,
+} from '../fields/field-definition.ts';
 import type { Protocol } from '../protocols/protocol-registry.ts';
 import type { ClassDefinition } from '../schema/define-class.ts';
 import { walkFields } from '../schema/field-tree.ts';
@@ -25,9 +29,17 @@ function table(header: readonly string[], rows: readonly (readonly string[])[]):
   return [line(header), line(header.map(() => '---')), ...rows.map(line)].join('\n');
 }
 
+/** How each text format reads in the catalogue. */
+const TEXT_FORMATS: Readonly<Record<TextFormat, string>> = {
+  ipv4: 'IPv4 address',
+  subnetMask: 'subnet mask',
+};
+
 /** The type-specific details of a field, such as its options or target class. */
 function details(field: FieldDefinition): string[] {
   switch (field.type) {
+    case 'text':
+      return field.format === undefined ? [] : [`format ${TEXT_FORMATS[field.format]}`];
     case 'number':
       return [
         ...(field.unit === undefined ? [] : [`unit ${field.unit}`]),
@@ -65,7 +77,6 @@ function details(field: FieldDefinition): string[] {
       ];
     case 'children':
       return [`children of class ${code(field.childClass)}`];
-    case 'text':
     case 'longText':
     case 'boolean':
     case 'dimensions':
@@ -155,6 +166,15 @@ function renderProtocol(protocol: Protocol): string {
     table(SIMPLE_HEADER, rows(protocol.networkFields)),
     '**Port parameters**',
     table(SIMPLE_HEADER, rows(protocol.portFields)),
+    ...(protocol.addressFields === undefined
+      ? []
+      : [`Address (unique per Network): ${protocol.addressFields.map(code).join(' + ')}.`]),
+    ...(protocol.subnet === undefined
+      ? []
+      : [
+          `Subnet: ${code(protocol.subnet.gateway)} masked by ${code(protocol.subnet.mask)}; ` +
+            `${code(protocol.subnet.address)} should be in it.`,
+        ]),
   ].join('\n\n');
 }
 

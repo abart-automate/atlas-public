@@ -13,6 +13,7 @@ import { fieldPath, valueSchemaOf, type ValidationContext } from '../fields/fiel
 import { applicableFields, valueAtPath } from '../schema/conditions.ts';
 import type { ClassDefinition } from '../schema/define-class.ts';
 import { walkFields } from '../schema/field-tree.ts';
+import { formatWarnings, networkWarnings, type NetworkFacts } from './network-checks.ts';
 
 /** One problem, at a field path such as `ports.0.params.ipAddress` (`''` for the whole record). */
 export interface RecordIssue {
@@ -39,6 +40,11 @@ export interface RecordValidationContext extends ValidationContext {
    * for their shape.
    */
   readonly lookup?: (id: string) => LinkedRecord | undefined;
+  /**
+   * The Network with this ID: its protocol, settings and ports, or `undefined` when it is not
+   * known or has no protocol. Without it, ports are not checked against their Networks.
+   */
+  readonly networkOf?: (networkId: string) => NetworkFacts | undefined;
 }
 
 /** The record being validated. */
@@ -69,6 +75,10 @@ export function validateRecord(
   );
   if (context.lookup !== undefined) {
     checkLinks(definition, record.id, data, context.lookup, errors, warnings);
+  }
+  warnings.push(...formatWarnings(definition.fields, data));
+  if (context.networkOf !== undefined) {
+    warnings.push(...networkWarnings(definition, record.id, data, context.networkOf));
   }
   return { errors, warnings };
 }

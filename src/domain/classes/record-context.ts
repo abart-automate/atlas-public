@@ -6,6 +6,7 @@
  */
 import type { ProtocolRegistry } from '../protocols/protocol-registry.ts';
 import { valueAtPath } from '../schema/conditions.ts';
+import type { NetworkFacts, NetworkPort } from '../validation/network-checks.ts';
 import type { LinkedRecord, RecordValidationContext } from '../validation/validate-record.ts';
 import { networkClass } from './site-classes.ts';
 
@@ -27,6 +28,28 @@ export function recordValidationContext(
       return typeof protocolId === 'string' ? protocols.get(protocolId)?.portFields : undefined;
     },
   };
+}
+
+/**
+ * What the network checks need about `network`: its chosen protocol from `protocols`, its settings
+ * for it, and `ports`, the ports on it. Undefined when it is not a Network or has no known
+ * protocol.
+ */
+export function networkFacts(
+  protocols: ProtocolRegistry,
+  network: LinkedRecord,
+  ports: readonly NetworkPort[],
+): NetworkFacts | undefined {
+  if (network.classId !== networkClass.id) return undefined;
+  const protocolId = network.data['protocol'];
+  const protocol = typeof protocolId === 'string' ? protocols.get(protocolId) : undefined;
+  if (protocol === undefined) return undefined;
+  const settings = valueAtPath(network.data, `protocolConfig.${protocol.id}`);
+  return { protocol, settings: isObject(settings) ? settings : {}, ports };
+}
+
+function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Field ID of a protocol's VLAN setting, read from the Network's chosen protocol settings. */

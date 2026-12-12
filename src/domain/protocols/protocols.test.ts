@@ -111,4 +111,22 @@ describe('createProtocolRegistry', () => {
       'CAN.port.Bad: field ID must be camelCase',
     ]);
   });
+
+  it('checks that address fields and subnet roles name fields of the right kind', () => {
+    const ethernet = PROTOCOLS.get('ethernet');
+    if (ethernet === undefined) throw new Error('no ethernet');
+    expect(
+      protocolProblems([
+        { ...canOpen, addressFields: ['nodeId', 'bitRate'] },
+        { ...canOpen, id: 'canTwo', addressFields: [] },
+        { ...ethernet, subnet: { mask: 'gateway', gateway: 'vlanId', address: 'none' } },
+      ]),
+    ).toEqual([
+      'canOpen: address field "bitRate" is not a port field',
+      'canTwo: address fields are empty',
+      'ethernet: subnet mask "gateway" must be a text field of format subnetMask',
+      'ethernet: subnet gateway "vlanId" must be a text field of format ipv4',
+      'ethernet: subnet address "none" must be a text field of format ipv4',
+    ]);
+  });
 });

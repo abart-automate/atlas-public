@@ -114,11 +114,17 @@ describe('the shipped catalogue', () => {
         expect(rowsFor(protocols, field.id).length).toBeGreaterThan(0);
       }
     }
+    expect(protocols).toContain('Address (unique per Network): `rack` + `group`.');
+    expect(protocols).toContain(
+      'Subnet: `gateway` masked by `subnetMask`; `ipAddress` should be in it.',
+    );
+    expect(rowsFor(protocols, 'ipAddress')[0]).toContain('format IPv4 address');
+    expect(rowsFor(protocols, 'subnetMask')[0]).toContain('format subnet mask');
   });
 
   it('is the same every time, ending in one newline', () => {
     expect(renderCatalogue(CLASSES.all, PROTOCOLS.all)).toBe(catalogue);
-    expect(catalogue.endsWith('|\n')).toBe(true);
+    expect(catalogue).toMatch(/[^\n]\n$/);
   });
 });
 

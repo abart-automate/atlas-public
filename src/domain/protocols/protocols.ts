@@ -9,11 +9,12 @@ import {
   type EnumField,
   type NumberField,
   type TextField,
+  type TextFormat,
 } from '../fields/field-definition.ts';
 import { createProtocolRegistry, type Protocol } from './protocol-registry.ts';
 
-function text(id: string, label: string, required: boolean): TextField {
-  return { id, type: 'text', label, required, hidden: false };
+function text(id: string, label: string, required: boolean, format?: TextFormat): TextField {
+  return { id, type: 'text', label, required, hidden: false, ...(format && { format }) };
 }
 
 function number(id: string, label: string, required: boolean): NumberField {
@@ -50,16 +51,19 @@ export const V1_PROTOCOLS: readonly Protocol[] = [
     covers: 'EtherNet/IP, Modbus TCP',
     networkFields: [
       { ...number('vlanId', 'VLAN ID', false), ...VLAN_ID_LIMITS, default: 1 },
-      text('subnetMask', 'Subnet mask', true),
-      text('gateway', 'Gateway', false),
+      text('subnetMask', 'Subnet mask', true, 'subnetMask'),
+      text('gateway', 'Gateway', false, 'ipv4'),
     ],
-    portFields: [text('ipAddress', 'IP address', true)],
+    portFields: [text('ipAddress', 'IP address', true, 'ipv4')],
+    addressFields: ['ipAddress'],
+    subnet: { mask: 'subnetMask', gateway: 'gateway', address: 'ipAddress' },
   },
   {
     id: 'dhPlus',
     label: 'DH+',
     networkFields: [baud(['57.6k', '115.2k', '230.4k'])],
     portFields: [text('nodeAddress', 'Node address', true)],
+    addressFields: ['nodeAddress'],
   },
   {
     id: 'remoteIo',
@@ -67,6 +71,7 @@ export const V1_PROTOCOLS: readonly Protocol[] = [
     networkFields: [baud(['57.6k', '115.2k', '230.4k'])],
     // Rack is text, as Remote I/O rack addresses are octal (G1).
     portFields: [text('rack', 'Rack', true), number('group', 'Group', false)],
+    addressFields: ['rack', 'group'],
   },
   {
     id: 'serial',
@@ -79,6 +84,7 @@ export const V1_PROTOCOLS: readonly Protocol[] = [
       choice('stopBits', 'Stop bits', false, ['1', '2']),
     ],
     portFields: [number('nodeAddress', 'Node address', false)],
+    addressFields: ['nodeAddress'],
   },
   {
     id: 'profibusDp',
@@ -87,12 +93,14 @@ export const V1_PROTOCOLS: readonly Protocol[] = [
       baud(['9.6k', '19.2k', '45.45k', '93.75k', '187.5k', '500k', '1.5M', '3M', '6M', '12M']),
     ],
     portFields: [number('address', 'Address', true)],
+    addressFields: ['address'],
   },
   {
     id: 'deviceNet',
     label: 'DeviceNet',
     networkFields: [baud(['125k', '250k', '500k'])],
     portFields: [number('macId', 'MAC ID', true)],
+    addressFields: ['macId'],
   },
 ];
 

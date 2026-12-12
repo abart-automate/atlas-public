@@ -8,6 +8,8 @@ import {
   applyFieldChange,
   defaultValues,
   findField,
+  PROTOCOLS,
+  recordPorts,
   recordValues,
   rewriteLink,
   TOMBSTONE_PATH,
@@ -17,7 +19,9 @@ import {
   walkFields,
   withValueAt,
   type ClassDefinition,
+  type ProtocolRegistry,
   type RecordIssue,
+  type RecordValidation,
 } from '../domain/index.ts';
 import type { AtlasDatabase, HistoryRow, RecordRow, RollupRow } from './database.ts';
 import type { Session } from './session.ts';
@@ -32,6 +36,7 @@ import {
   type Difference,
 } from './derived-stores.ts';
 import { LinkQueries, type DeletePreview, type Reference } from './links.ts';
+import { NetworkQueries } from './networks.ts';
 
 export { StoredRecordError } from './stored-records.ts';
 
@@ -42,6 +47,8 @@ export const HISTORY_STEPS = 200;
 export interface RepositoryContext extends RecordSchema {
   readonly db: AtlasDatabase;
   readonly session: Session;
+  /** The protocols Networks use; the shipped ones by default. */
+  readonly protocols?: ProtocolRegistry;
 }
 
 /** Options for listing records. */
@@ -113,11 +120,18 @@ export class RecordRepository {
   readonly #context: RepositoryContext;
   readonly #settings: SettingsRepository;
   readonly #links: LinkQueries;
+  readonly #networks: NetworkQueries;
 
   constructor(context: RepositoryContext) {
     this.#context = context;
     this.#settings = new SettingsRepository(context.db, context);
     this.#links = new LinkQueries(context.db, context);
+    this.#networks = new NetworkQueries(context.db, context, context.protocols ?? PROTOCOLS);
+  }
+
+  /** Questions about Networks, such as the starting text of a new port's IP address. */
+  get networks(): NetworkQueries {
+    return this.#networks;
   }
 
   /** Questions answered from the link index, such as the switch port picker's. */
@@ -171,10 +185,7 @@ export class RecordRepository {
    */
   async save(draft: Draft): Promise<SaveResult> {
     const { definition } = await this.#settings.effectiveDefinition(draft.classId);
-    const { errors, warnings } = validateRecord(definition, {
-      id: draft.id,
-      data: recordValues(draft),
-    });
+    const { errors, warnings } = await this.#validate(definition, draft.id, recordValues(draft));
     if (errors.length > 0) return { ok: false, errors, warnings };
 
     const { session, db } = this.#context;
@@ -222,7 +233,7 @@ export class RecordRepository {
       }
       const change = applyFieldChange(definition.fields, recordValues(row), path, value);
       if (change.changes.length === 0) return { ok: true, record: row, warnings: [] };
-      const { errors, warnings } = validateRecord(definition, { id: row.id, data: change.values });
+      const { errors, warnings } = await this.#validate(definition, row.id, change.values);
       if (errors.length > 0) return { ok: false, errors, warnings };
 
       const at = session.now();
@@ -314,7 +325,7 @@ export class RecordRepository {
       const warnings: RecordIssue[] = [];
       for (const record of changed) {
         const { definition } = await this.#settings.effectiveDefinition(record.classId);
-        const result = validateRecord(definition, { id: record.id, data: recordValues(record) });
+        const result = await this.#validate(definition, record.id, recordValues(record));
         errors.push(...result.errors);
         warnings.push(...result.warnings);
       }
@@ -472,6 +483,22 @@ export class RecordRepository {
       })),
     );
     await this.#trimHistory(projectId);
+  }
+
+  /**
+   * Validates record `id` of `definition` holding `values`, with its ports checked against the
+   * Networks they are on and the other ports stored there (DECISIONS › Validation).
+   */
+  async #validate(
+    definition: ClassDefinition,
+    id: string,
+    values: Readonly<Record<string, unknown>>,
+  ): Promise<RecordValidation> {
+    const networkIds = recordPorts(definition, values).flatMap((port) =>
+      port.networkId === '' ? [] : [port.networkId],
+    );
+    const facts = await this.#networks.facts(networkIds);
+    return validateRecord(definition, { id, data: values }, { networkOf: (n) => facts.get(n) });
   }
 
   /** The stored record `id`, checked and migrated; a missing one is an error. */

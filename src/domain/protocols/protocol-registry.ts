@@ -18,6 +18,28 @@ export interface Protocol {
   readonly networkFields: readonly SimpleFieldDefinition[];
   /** Parameters of each port on such a network, such as the IP address. */
   readonly portFields: readonly SimpleFieldDefinition[];
+  /**
+   * The port parameters that together make a port's address, such as the IP address, or Remote
+   * I/O's rack and group. Two ports on one Network with the same address get a warning
+   * (DECISIONS › Duplicate addresses).
+   */
+  readonly addressFields?: readonly string[];
+  /**
+   * IPv4 addressing: the network settings holding the subnet mask and the gateway, and the port
+   * parameter holding the address. Ports outside the gateway's subnet get a warning, and a new
+   * address starts with the subnet's prefix (DECISIONS › Subnet base).
+   */
+  readonly subnet?: ProtocolSubnet;
+}
+
+/** Which fields of a protocol hold its IPv4 addressing. */
+export interface ProtocolSubnet {
+  /** Network setting with format `subnetMask`. */
+  readonly mask: string;
+  /** Network setting with format `ipv4`. */
+  readonly gateway: string;
+  /** Port parameter with format `ipv4`. */
+  readonly address: string;
 }
 
 /** A checked set of protocols with lookup by ID. */
@@ -61,6 +83,38 @@ export function protocolProblems(protocols: readonly Protocol[]): string[] {
       for (const field of fields) {
         problems.push(...definitionProblems(field, `${protocol.id}.${list}`));
       }
+    }
+    problems.push(...addressingProblems(protocol));
+  }
+  return problems;
+}
+
+/** Problems with a protocol's address fields and subnet: each must name a field of its kind. */
+function addressingProblems(protocol: Protocol): string[] {
+  const problems: string[] = [];
+  const find = (fields: readonly SimpleFieldDefinition[], id: string) =>
+    fields.find((field) => field.id === id);
+  for (const id of protocol.addressFields ?? []) {
+    if (find(protocol.portFields, id) === undefined) {
+      problems.push(`${protocol.id}: address field "${id}" is not a port field`);
+    }
+  }
+  if (protocol.addressFields?.length === 0) {
+    problems.push(`${protocol.id}: address fields are empty`);
+  }
+  const { subnet } = protocol;
+  if (subnet === undefined) return problems;
+  const roles = [
+    ['mask', protocol.networkFields, subnet.mask, 'subnetMask'],
+    ['gateway', protocol.networkFields, subnet.gateway, 'ipv4'],
+    ['address', protocol.portFields, subnet.address, 'ipv4'],
+  ] as const;
+  for (const [role, fields, id, format] of roles) {
+    const field = find(fields, id);
+    if (field?.type !== 'text' || field.format !== format) {
+      problems.push(
+        `${protocol.id}: subnet ${role} "${id}" must be a text field of format ${format}`,
+      );
     }
   }
   return problems;
