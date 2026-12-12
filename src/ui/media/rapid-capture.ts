@@ -12,6 +12,7 @@
  * @packageDocumentation
  */
 import type { RecordRepository } from '../../persistence/record-repository.ts';
+import { captureFileName } from './capture-names.ts';
 import { prepareMedia } from './prepare-media.ts';
 import {
   openSlot,
@@ -46,24 +47,12 @@ export interface RapidOptions {
   readonly now?: () => Date;
 }
 
-/** File extensions for the photo types a camera gives. */
-const EXTENSIONS: Readonly<Record<string, string>> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/heic': 'heic',
-};
-
 /**
- * A name for a shot taken at `at` (local time, to the millisecond, so a burst never repeats one):
- * `IMG_20261212_135318_123.jpg`. A camera shot has no name of its own.
+ * A name for a shot taken at `at`: `IMG_20261212_135318_123.jpg` (local time, to the millisecond).
+ * A camera shot has no name of its own.
  */
 export function shotFileName(at: Date, mime: string): string {
-  const pad = (n: number, width = 2) => String(n).padStart(width, '0');
-  const date = `${String(at.getFullYear())}${pad(at.getMonth() + 1)}${pad(at.getDate())}`;
-  const time = `${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}`;
-  const extension = EXTENSIONS[mime] ?? 'jpg';
-  return `IMG_${date}_${time}_${pad(at.getMilliseconds(), 3)}.${extension}`;
+  return captureFileName('IMG', at, mime, 'jpg');
 }
 
 /**

@@ -10,6 +10,7 @@ import { IonButton, IonNote } from '@ionic/react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ResultsPanel, type ResultRow } from './results-panel.tsx';
 import { errorText, mediaInfo, shareOrDownload, toMB } from './spike-utils.ts';
+import { extensionFor } from '../media/capture-names.ts';
 
 /** The planned per-clip warning and limit, in MB. */
 const CLIP_WARNING_MB = 50;
@@ -27,21 +28,6 @@ const AUDIO_CANDIDATES = [
   'audio/webm;codecs=opus',
   'audio/ogg;codecs=opus',
 ];
-
-/** File extension for a recorded clip, so the other phone recognises it. */
-function extensionFor(type: string): string {
-  const base = type.split(';')[0] ?? '';
-  const known: Record<string, string> = {
-    'video/quicktime': 'mov',
-    'video/mp4': 'mp4',
-    'video/webm': 'webm',
-    'audio/mp4': 'm4a',
-    'audio/aac': 'aac',
-    'audio/webm': 'webm',
-    'audio/ogg': 'ogg',
-  };
-  return known[base] ?? 'bin';
-}
 
 /** Whether this browser can play `blob`: waits for `canplay`, an error or the timeout. */
 async function playable(blob: Blob, kind: 'video' | 'audio'): Promise<string> {
@@ -201,7 +187,9 @@ export default function VideoAudioSpike() {
   const share = async () => {
     if (!clip) return;
     const type = clip.blob.type || 'application/octet-stream';
-    const file = new File([clip.blob], `atlas-spike-${clip.kind}.${extensionFor(type)}`, { type });
+    const file = new File([clip.blob], `atlas-spike-${clip.kind}.${extensionFor(type) ?? 'bin'}`, {
+      type,
+    });
     try {
       setStatus(`Clip ${await shareOrDownload(file)}.`);
     } catch (error) {

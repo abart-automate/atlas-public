@@ -1,7 +1,7 @@
 /**
  * Phase 3 media device check (E2): pick photos, videos and audio from Photos or Files, take
- * photos with the phone camera (Full-res, then "Take another") or with the in-app camera (Rapid);
- * each is saved through the real
+ * photos with the phone camera (Full-res, then "Take another") or with the in-app camera (Rapid),
+ * or record a voice note; each is saved through the real
  * media pipeline into a database of its own and compared with its source.
  *
  * @packageDocumentation
@@ -13,8 +13,10 @@ import { MAX_PENDING_SHOTS } from '../media/rapid-capture.ts';
 import {
   clearMediaCheck,
   importAndVerify,
+  startAudioCheck,
   startFullResCheck,
   startRapidCheck,
+  type AudioCheck,
   type FullResCheck,
   type RapidCheck,
 } from './media-check.ts';
@@ -124,6 +126,97 @@ function RapidSection({ onRow, onRunning }: RapidSectionProps) {
   );
 }
 
+/** Voice recording: record, then stop to save it (or cancel). */
+function AudioSection({ onRow, onRunning }: RapidSectionProps) {
+  const [check, setCheck] = useState<AudioCheck>();
+  const [busy, setBusy] = useState(false);
+  const [startedAt, setStartedAt] = useState(0);
+  const [seconds, setSeconds] = useState(0);
+  const [note, setNote] = useState('');
+
+  // The running time while recording.
+  useEffect(() => {
+    if (check === undefined) return;
+    const timer = setInterval(() => {
+      setSeconds(Math.floor((performance.now() - startedAt) / 1000));
+    }, 500);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [check, startedAt]);
+  // A recording left running when the page closes is thrown away.
+  const live = useRef<AudioCheck>(undefined);
+  useEffect(
+    () => () => {
+      live.current?.cancel();
+    },
+    [],
+  );
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await action();
+    } catch (error) {
+      setNote(`Recording failed: ${errorText(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const record = () =>
+    run(async () => {
+      setNote('Opening the microphone…');
+      const started = await startAudioCheck();
+      live.current = started;
+      setCheck(started);
+      setStartedAt(performance.now());
+      setSeconds(0);
+      onRunning(true);
+      setNote('Recording.');
+    });
+
+  const finish = (save: boolean) =>
+    run(async () => {
+      if (check === undefined) return;
+      live.current = undefined;
+      setCheck(undefined);
+      onRunning(false);
+      if (save) {
+        setNote('Saving…');
+        onRow(await check.stop());
+        setNote('Saved.');
+      } else {
+        check.cancel();
+        setNote('Cancelled.');
+      }
+    });
+
+  return (
+    <section className="spike-section">
+      <p>Voice note: record a few seconds, then stop to save it.</p>
+      {check === undefined ? (
+        <IonButton disabled={busy} onClick={() => void record()}>
+          Record audio
+        </IonButton>
+      ) : (
+        <>
+          <IonButton disabled={busy} onClick={() => void finish(true)}>
+            Stop and save
+          </IonButton>
+          <IonButton disabled={busy} fill="outline" onClick={() => void finish(false)}>
+            Cancel recording
+          </IonButton>
+        </>
+      )}
+      <IonNote>
+        {note}
+        {check !== undefined && ` ${String(seconds)} s`}
+      </IonNote>
+    </section>
+  );
+}
+
 /** The media device-check page. */
 export default function MediaCheck() {
   const input = useRef<HTMLInputElement>(null);
@@ -135,6 +228,7 @@ export default function MediaCheck() {
   const [rows, setRows] = useState<ResultRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [rapidOn, setRapidOn] = useState(false);
+  const [audioOn, setAudioOn] = useState(false);
   const [status, setStatus] = useState('');
 
   // The capture session opens with the page, not on the tap: Safari opens the camera only when
@@ -231,7 +325,7 @@ export default function MediaCheck() {
         </IonButton>
         <IonButton
           // Clear waits for the Full-res session, so it never deletes the database under it.
-          disabled={busy || rapidOn || fullRes === undefined}
+          disabled={busy || rapidOn || audioOn || fullRes === undefined}
           fill="outline"
           onClick={() =>
             void act('Clear', async () => {
@@ -254,6 +348,13 @@ export default function MediaCheck() {
           setRows((previous) => [...previous, row]);
         }}
         onRunning={setRapidOn}
+      />
+      <AudioSection
+        key={`audio-${String(generation)}`}
+        onRow={(row) => {
+          setRows((previous) => [...previous, row]);
+        }}
+        onRunning={setAudioOn}
       />
       <ResultsPanel
         spike="media"

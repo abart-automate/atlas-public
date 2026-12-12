@@ -27,11 +27,11 @@ const test = base.extend<{ page: Page }>({
       ...(isMobile === undefined || browserName === 'firefox' ? {} : { isMobile }),
       ...(hasTouch === undefined ? {} : { hasTouch }),
       ...(baseURL === undefined ? {} : { baseURL }),
-      // Chromium's fake camera, allowed without a prompt, for Rapid capture.
+      // Chromium's fake camera and microphone, allowed without a prompt, for Rapid and audio.
       ...(browserName === 'chromium'
         ? {
             args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
-            permissions: ['camera'],
+            permissions: ['camera', 'microphone'],
           }
         : {}),
     });
@@ -171,5 +171,30 @@ test('Rapid capture saves every shot from the in-app camera, in order', async ({
   }
   expect(names.every((name) => /^IMG_\d{8}_\d{6}_\d{3}\.jpg$/.test(name))).toBe(true);
   expect([...names].sort()).toEqual(names);
+  expect(errors).toEqual([]);
+});
+
+test('records a voice note and saves it byte for byte', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium has a fake microphone in Playwright');
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('./#/spike/media');
+  await page.getByRole('button', { name: 'Clear check data' }).click();
+  await expect(page.getByText('Clear: done.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Record audio' }).click();
+  await expect(page.getByText('Recording.')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Recording\. [2-9] s/)).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Stop and save' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible({ timeout: 30_000 });
+
+  const rows = page.locator('.spike-results tbody tr');
+  await expect(rows).toHaveCount(1);
+  const header = await page.locator('.spike-results thead th').allTextContents();
+  const cell = (name: string) => rows.nth(0).locator('td').nth(header.indexOf(name));
+  await expect(cell('sameBytes')).toHaveText('true');
+  await expect(cell('file')).toHaveText(/^AUDIO_\d{8}_\d{6}_\d{3}\.(m4a|webm|ogg)$/);
+  await expect(cell('type')).toHaveText(/^audio\//);
+  await expect(cell('thumbnail')).toHaveText('none');
   expect(errors).toEqual([]);
 });

@@ -10,6 +10,11 @@ import { CLASSES, MIGRATIONS } from '../../domain/index.ts';
 import { AtlasDatabase } from '../../persistence/database.ts';
 import { RecordRepository } from '../../persistence/record-repository.ts';
 import { BROWSER_DECODERS } from '../media/decoders.ts';
+import {
+  AudioRecording,
+  startBrowserRecorder,
+  type StartRecorder,
+} from '../media/audio-recording.ts';
 import { FullResCapture } from '../media/full-res-capture.ts';
 import { importFiles } from '../media/import-files.ts';
 import { RapidCapture, type RapidCamera } from '../media/rapid-capture.ts';
@@ -227,6 +232,63 @@ export async function startRapidCheck(camera: RapidCamera): Promise<RapidCheck> 
       async close() {
         await Promise.allSettled([...inFlight]);
         await capture.whenIdle();
+        db.close();
+      },
+    };
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+/** One voice recording into the check's Area: start, then stop (saved and checked) or cancel. */
+export interface AudioCheck {
+  /** Stops, saves and checks the recording against the recorder's bytes; closes the database. */
+  stop(): Promise<ResultRow>;
+  /** Throws the recording away and closes the database. */
+  cancel(): void;
+}
+
+/** Opens the microphone and starts a recording into the check's Area. */
+export async function startAudioCheck(
+  start: StartRecorder = startBrowserRecorder,
+): Promise<AudioCheck> {
+  const { db, repository } = openRepository();
+  let recorded: Blob | undefined;
+  const recording: StartRecorder = async () => {
+    const recorder = await start();
+    return {
+      stop: async () => {
+        recorded = await recorder.stop();
+        return recorded;
+      },
+      cancel: () => {
+        recorder.cancel();
+      },
+    };
+  };
+  try {
+    const session = await AudioRecording.open(repository, await checkArea(repository), SLOT, {
+      start: recording,
+    });
+    await session.start();
+    return {
+      async stop() {
+        try {
+          const started = performance.now();
+          const outcome = await session.stop();
+          const ms = Math.round(performance.now() - started);
+          const source =
+            recorded === undefined
+              ? undefined
+              : new File([recorded], outcome.fileName, { type: recorded.type });
+          return { mode: 'audio', ...(await verifyRow(repository, outcome, source, ms)) };
+        } finally {
+          db.close();
+        }
+      },
+      cancel() {
+        session.cancel();
         db.close();
       },
     };
