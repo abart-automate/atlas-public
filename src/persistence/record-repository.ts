@@ -159,6 +159,17 @@ export type MediaStep = () => Promise<{
   readonly changes: readonly StepChange[];
 }>;
 
+/** What a confirmed import writes, as its dry run worked it out (Phase 4 C5). */
+export interface ImportWrites {
+  /** Merged records: new here, or different from the stored row. */
+  readonly records: readonly RecordRow[];
+  readonly media: readonly MediaRow[];
+  /** Blobs of media new here, by key. */
+  readonly blobs: readonly (readonly [key: string, blob: Blob])[];
+  /** Every class's custom field definitions after the union. */
+  readonly attributes: Readonly<Record<string, readonly unknown[]>>;
+}
+
 /** What the record repository lends the media repository: its two kinds of write. */
 export interface MediaWriter {
   readonly edit: (edit: MediaEdit) => Promise<SaveResult>;
@@ -501,6 +512,35 @@ export class RecordRepository {
    */
   async rollup(projectId: string, scopeId: string = projectId): Promise<RollupRow> {
     return rollupOf(this.#context.db, scopeId, projectId);
+  }
+
+  /**
+   * Writes a confirmed import into `projectId` (Phase 4 C5). Blobs go first, each on its own, and
+   * a key already stored is kept (blobs are never changed, so a stopped import leaves at most
+   * unused blobs). Then records, media items and custom field definitions are written in one
+   * transaction with the project's derived stores rebuilt, so a failure leaves them as they were.
+   * The project's undo history is cleared: an import is not an undo step and earlier steps may no
+   * longer apply (DECISIONS › Import and undo).
+   */
+  async applyImport(projectId: string, writes: ImportWrites): Promise<void> {
+    const { db } = this.#context;
+    const keys = writes.blobs.map(([key]) => key);
+    const stored = new Set(await db.blobs.where(':id').anyOf(keys).primaryKeys());
+    for (const [key, blob] of writes.blobs) {
+      if (!stored.has(key)) await db.blobs.put({ key, blob });
+    }
+    await db.transaction('rw', [...derivedTables(db), db.history], async () => {
+      await db.records.bulkPut([...writes.records]);
+      await db.media.bulkPut([...writes.media]);
+      await db.userAttributes.bulkPut(
+        Object.entries(writes.attributes).map(([classId, attributes]) => ({ classId, attributes })),
+      );
+      await db.history
+        .where('[projectId+seq]')
+        .between([projectId, Dexie.minKey], [projectId, Dexie.maxKey])
+        .delete();
+      await rebuildProject(this.#settings.derivedContext(), projectId);
+    });
   }
 
   /** Rebuilds the links, summaries and roll-ups of `projectId` from its records (after import). */
