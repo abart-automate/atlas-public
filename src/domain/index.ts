@@ -37,3 +37,4 @@ export * from './classes/migrations.ts';
 export * from './catalogue/render-catalogue.ts';
 export * from './record-envelope.ts';
 export * from './media/media-item.ts';
+export * from './media/media-slots.ts';
