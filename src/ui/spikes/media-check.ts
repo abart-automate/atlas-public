@@ -12,6 +12,7 @@ import { RecordRepository } from '../../persistence/record-repository.ts';
 import { BROWSER_DECODERS } from '../media/decoders.ts';
 import { FullResCapture } from '../media/full-res-capture.ts';
 import { importFiles } from '../media/import-files.ts';
+import { RapidCapture, type RapidCamera } from '../media/rapid-capture.ts';
 import type { SaveOutcome } from '../media/save-to-slot.ts';
 import type { ResultRow } from './results-panel.tsx';
 
@@ -161,6 +162,71 @@ export async function startFullResCheck(): Promise<FullResCheck> {
         return rows;
       },
       close: () => {
+        db.close();
+      },
+    };
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+/** A Rapid capture session on the check's Area, open until {@link RapidCheck.close}. */
+export interface RapidCheck {
+  /** Whether the shutter may be pressed now. */
+  canShoot(): boolean;
+  /** Takes a shot, saves it and checks it against the camera's bytes. */
+  shoot(): Promise<ResultRow>;
+  /** Waits for every shot to be saved, then closes the check's database. */
+  close(): Promise<void>;
+}
+
+/** Starts Rapid capture from `camera` into the check's Area. */
+export async function startRapidCheck(camera: RapidCamera): Promise<RapidCheck> {
+  const { db, repository } = openRepository();
+  // The camera's own bytes, in shot order (shots are taken one at a time), to compare with what
+  // was stored; a failed shot keeps its place.
+  const taken: (Blob | undefined)[] = [];
+  const recording: RapidCamera = {
+    shoot: async () => {
+      try {
+        const blob = await camera.shoot();
+        taken.push(blob);
+        return blob;
+      } catch (error) {
+        taken.push(undefined);
+        throw error;
+      }
+    },
+  };
+  try {
+    const capture = await RapidCapture.open(repository, await checkArea(repository), SLOT, {
+      camera: recording,
+    });
+    let shotCount = 0;
+    /** Shots still being saved or checked; close waits for them before closing the database. */
+    const inFlight = new Set<Promise<ResultRow>>();
+    const shootAndVerify = async (): Promise<ResultRow> => {
+      const index = shotCount;
+      shotCount += 1;
+      const started = performance.now();
+      const outcome = await capture.shoot();
+      const ms = Math.round(performance.now() - started);
+      const blob = taken[index];
+      const source =
+        blob === undefined ? undefined : new File([blob], outcome.fileName, { type: blob.type });
+      return { mode: 'rapid', ...(await verifyRow(repository, outcome, source, ms)) };
+    };
+    return {
+      canShoot: () => capture.canShoot,
+      shoot() {
+        const shot = shootAndVerify().finally(() => inFlight.delete(shot));
+        inFlight.add(shot);
+        return shot;
+      },
+      async close() {
+        await Promise.allSettled([...inFlight]);
+        await capture.whenIdle();
         db.close();
       },
     };

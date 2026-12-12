@@ -1,20 +1,128 @@
 /**
- * Phase 3 media device check (E2): pick photos, videos and audio from Photos or Files, or take
- * photos with the phone camera (Full-res, then "Take another"); each is saved through the real
+ * Phase 3 media device check (E2): pick photos, videos and audio from Photos or Files, take
+ * photos with the phone camera (Full-res, then "Take another") or with the in-app camera (Rapid);
+ * each is saved through the real
  * media pipeline into a database of its own and compared with its source.
  *
  * @packageDocumentation
  */
 import { IonButton, IonNote } from '@ionic/react';
 import { useEffect, useRef, useState } from 'react';
+import { startCamera, type CameraShooter } from '../media/camera-device.ts';
+import { MAX_PENDING_SHOTS } from '../media/rapid-capture.ts';
 import {
   clearMediaCheck,
   importAndVerify,
   startFullResCheck,
+  startRapidCheck,
   type FullResCheck,
+  type RapidCheck,
 } from './media-check.ts';
 import { ResultsPanel, type ResultRow } from './results-panel.tsx';
 import { errorText } from './spike-utils.ts';
+
+/** Props for {@link RapidSection}. */
+interface RapidSectionProps {
+  /** Adds a result row. */
+  onRow: (row: ResultRow) => void;
+  /** Told when the camera starts and stops, so Clear can wait for it. */
+  onRunning: (running: boolean) => void;
+}
+
+/** Rapid capture: the in-app camera with a live preview and a shutter that never waits long. */
+function RapidSection({ onRow, onRunning }: RapidSectionProps) {
+  const preview = useRef<HTMLVideoElement>(null);
+  const [session, setSession] = useState<{ camera: CameraShooter; check: RapidCheck }>();
+  const [pending, setPending] = useState(0);
+  const [note, setNote] = useState('');
+
+  // Leaving the page releases the camera once the waiting shots are saved.
+  useEffect(
+    () => () => {
+      if (session === undefined) return;
+      session.camera.stop();
+      void session.check.close();
+    },
+    [session],
+  );
+
+  const start = async () => {
+    if (preview.current === null) return;
+    setNote('Starting camera…');
+    const camera = await startCamera(preview.current);
+    try {
+      const check = await startRapidCheck(camera);
+      setSession({ camera, check });
+      onRunning(true);
+      setNote(
+        `Camera on; shots are taken as ${camera.method === 'photo' ? 'still photos' : 'video frames'}.`,
+      );
+      onRow({ mode: 'rapid', file: 'camera', details: JSON.stringify(camera.details) });
+    } catch (error) {
+      camera.stop();
+      throw error;
+    }
+  };
+
+  const shutter = () => {
+    if (session === undefined || !session.check.canShoot()) return;
+    setPending((n) => n + 1);
+    session.check
+      .shoot()
+      .then(onRow)
+      .catch((error: unknown) => {
+        setNote(`Shot failed: ${errorText(error)}`);
+      })
+      .finally(() => {
+        setPending((n) => n - 1);
+      });
+  };
+
+  const stop = async () => {
+    if (session === undefined) return;
+    setNote('Saving the last shots…');
+    await session.check.close();
+    session.camera.stop();
+    setSession(undefined);
+    onRunning(false);
+    setNote('Camera off.');
+  };
+
+  return (
+    <section className="spike-section">
+      <p>
+        Rapid (the default): start the in-app camera and tap the shutter as fast as you like. Each
+        shot is saved in the background, in order; the shutter waits only when{' '}
+        {String(MAX_PENDING_SHOTS)} shots are still being saved.
+      </p>
+      <video ref={preview} autoPlay playsInline muted hidden={session === undefined} />
+      {session === undefined ? (
+        <IonButton
+          onClick={() => {
+            start().catch((error: unknown) => {
+              setNote(`Camera failed: ${errorText(error)}`);
+            });
+          }}
+        >
+          Start camera (Rapid)
+        </IonButton>
+      ) : (
+        <>
+          <IonButton disabled={pending >= MAX_PENDING_SHOTS} onClick={shutter}>
+            Shutter
+          </IonButton>
+          <IonButton fill="outline" onClick={() => void stop()}>
+            Stop camera
+          </IonButton>
+        </>
+      )}
+      <IonNote>
+        {note}
+        {pending > 0 && ` Saving ${String(pending)}…`}
+      </IonNote>
+    </section>
+  );
+}
 
 /** The media device-check page. */
 export default function MediaCheck() {
@@ -26,6 +134,7 @@ export default function MediaCheck() {
   const [shots, setShots] = useState(0);
   const [rows, setRows] = useState<ResultRow[]>([]);
   const [busy, setBusy] = useState(false);
+  const [rapidOn, setRapidOn] = useState(false);
   const [status, setStatus] = useState('');
 
   // The capture session opens with the page, not on the tap: Safari opens the camera only when
@@ -41,7 +150,7 @@ export default function MediaCheck() {
         } else started.close();
       })
       .catch((error: unknown) => {
-        setStatus(`Camera session failed: ${errorText(error)}`);
+        if (live) setStatus(`Camera session failed: ${errorText(error)}`);
       });
     return () => {
       live = false;
@@ -88,8 +197,9 @@ export default function MediaCheck() {
       <section className="spike-section">
         <p>
           Pick many photos and videos (and audio from Files), or take photos with the phone camera
-          and keep tapping <strong>Take another</strong>. Each is saved as the app saves it, then
-          read back: <code>sameBytes</code> must be true for every file.
+          (Full-res) and keep tapping <strong>Take another</strong>. Rapid capture is below. Each is
+          saved as the app saves it, then read back: <code>sameBytes</code> must be true for every
+          file.
         </p>
         <input
           ref={input}
@@ -120,7 +230,8 @@ export default function MediaCheck() {
           {shots === 0 ? 'Take photo (Full-res)' : 'Take another'}
         </IonButton>
         <IonButton
-          disabled={busy}
+          // Clear waits for the Full-res session, so it never deletes the database under it.
+          disabled={busy || rapidOn || fullRes === undefined}
           fill="outline"
           onClick={() =>
             void act('Clear', async () => {
@@ -137,6 +248,13 @@ export default function MediaCheck() {
         </IonButton>
         <IonNote>{status}</IonNote>
       </section>
+      <RapidSection
+        key={generation}
+        onRow={(row) => {
+          setRows((previous) => [...previous, row]);
+        }}
+        onRunning={setRapidOn}
+      />
       <ResultsPanel
         spike="media"
         rows={rows}

@@ -27,11 +27,24 @@ const test = base.extend<{ page: Page }>({
       ...(isMobile === undefined || browserName === 'firefox' ? {} : { isMobile }),
       ...(hasTouch === undefined ? {} : { hasTouch }),
       ...(baseURL === undefined ? {} : { baseURL }),
+      // Chromium's fake camera, allowed without a prompt, for Rapid capture.
+      ...(browserName === 'chromium'
+        ? {
+            args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+            permissions: ['camera'],
+          }
+        : {}),
     });
     const page = context.pages()[0] ?? (await context.newPage());
     await use(page);
     await context.close();
-    rmSync(folder, { recursive: true, force: true });
+    // On Windows the browser may hold the profile for seconds after closing; a leftover folder in
+    // the system's temp folder is harmless, so cleanup never fails the test.
+    try {
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch {
+      // Left for the system to clear.
+    }
   },
 });
 
@@ -124,5 +137,39 @@ test('Full-res capture saves each shot, then offers "Take another"', async ({ pa
   for (const index of [0, 1]) {
     await expect(rows.nth(index).locator('td').nth(sameColumn)).toHaveText('true');
   }
+  expect(errors).toEqual([]);
+});
+
+test('Rapid capture saves every shot from the in-app camera, in order', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium has a fake camera in Playwright');
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('./#/spike/media');
+  await page.getByRole('button', { name: 'Clear check data' }).click();
+  await expect(page.getByText('Clear: done.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Start camera (Rapid)' }).click();
+  const shutter = page.getByRole('button', { name: 'Shutter' });
+  await expect(shutter).toBeEnabled({ timeout: 15_000 });
+  for (let shot = 0; shot < 3; shot += 1) await shutter.click();
+  await page.getByRole('button', { name: 'Stop camera' }).click();
+  await expect(page.getByText('Camera off.')).toBeVisible({ timeout: 30_000 });
+
+  // The camera's details row, then one row per shot.
+  const rows = page.locator('.spike-results tbody tr');
+  await expect(rows).toHaveCount(4);
+  const header = await page.locator('.spike-results thead th').allTextContents();
+  const sameColumn = header.indexOf('sameBytes');
+  const fileColumn = header.indexOf('file');
+  const names: string[] = [];
+  for (const index of [1, 2, 3]) {
+    await expect(rows.nth(index).locator('td').nth(sameColumn)).toHaveText('true');
+    names.push(await rows.nth(index).locator('td').nth(fileColumn).innerText());
+  }
+  expect(names.every((name) => /^IMG_\d{8}_\d{6}_\d{3}\.jpg$/.test(name))).toBe(true);
+  expect([...names].sort()).toEqual(names);
   expect(errors).toEqual([]);
 });
