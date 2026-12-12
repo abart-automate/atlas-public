@@ -69,4 +69,10 @@ export const SPIKES: readonly SpikeDefinition[] = [
       'Import photos, video and audio through the real pipeline; originals kept byte for byte.',
     Page: lazy(() => import('./media-check-page.tsx')),
   },
+  {
+    name: 'video-quality',
+    title: 'Video quality (Phase 3 D4)',
+    summary: 'Record video in the app at a chosen size and bit rate, or import a Camera app clip.',
+    Page: lazy(() => import('./video-quality.tsx')),
+  },
 ];

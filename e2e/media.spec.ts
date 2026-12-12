@@ -198,3 +198,26 @@ test('records a voice note and saves it byte for byte', async ({ page, browserNa
   await expect(cell('thumbnail')).toHaveText('none');
   expect(errors).toEqual([]);
 });
+
+test('video-quality spike records in the app and measures the clip', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium has a fake camera in Playwright');
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('./#/spike/video-quality');
+  await page.getByRole('button', { name: 'Record video' }).click();
+  const stop = page.getByRole('button', { name: 'Stop' });
+  await expect(stop).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(2500);
+  await stop.click();
+
+  const rows = page.locator('.spike-results tbody tr');
+  await expect(rows).toHaveCount(1, { timeout: 30_000 });
+  await expect(rows.nth(0)).toContainText('in-app 1080p @ 5 Mbit/s');
+  await expect(rows.nth(0)).toContainText('1920×1080');
+  await expect(rows.nth(0)).toContainText('video/');
+  await expect(page.getByRole('button', { name: 'Share last clip' })).toBeEnabled();
+  expect(errors).toEqual([]);
+});
