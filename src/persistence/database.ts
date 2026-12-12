@@ -99,6 +99,17 @@ export interface BlobRow {
   readonly blob: Blob;
 }
 
+/**
+ * One staged piece of an export's ZIP part, written while the part is made so the part is never
+ * whole in memory (DECISIONS › Export parts). Deleted once the export is done or abandoned.
+ */
+export interface ExportStagingRow {
+  /** `<exportId>/<part>/<piece>`, zero-padded so pieces sort in order. */
+  readonly key: string;
+  readonly exportId: string;
+  readonly blob: Blob;
+}
+
 /** One setting, such as a required override (`classId.fieldPath`), the user name or the theme. */
 export interface SettingRow {
   readonly key: string;
@@ -172,6 +183,23 @@ export const DATABASE_VERSIONS: readonly DatabaseVersion[] = [
       blobs: 'key',
     },
   },
+  {
+    // Export parts staged in pieces while they are written (DECISIONS › Export parts).
+    version: 4,
+    stores: {
+      records: 'id, projectId, [projectId+classId]',
+      summaries:
+        'id, [projectId+classId], [projectId+areaId], [projectId+panelId], [projectId+classId+sortKey+id]',
+      links: 'id, projectId, fromRecordId, toRecordId, [toRecordId+toPortId]',
+      rollups: 'scopeId, projectId',
+      history: '++seq, [projectId+seq], recordId',
+      settings: 'key',
+      userAttributes: 'classId',
+      media: 'id, projectId, recordId, [recordId+slotPath]',
+      blobs: 'key',
+      exportStaging: 'key, exportId',
+    },
+  },
 ];
 
 /** The database name, one for every project (DECISIONS › Databases). */
@@ -200,6 +228,7 @@ export class AtlasDatabase extends Dexie {
   declare readonly userAttributes: EntityTable<UserAttributesRow, 'classId'>;
   declare readonly media: EntityTable<MediaRow, 'id'>;
   declare readonly blobs: EntityTable<BlobRow, 'key'>;
+  declare readonly exportStaging: EntityTable<ExportStagingRow, 'key'>;
 
   /**
    * Opens (lazily) the database called `name`. Tests pass fake-indexeddb through `options`, and
