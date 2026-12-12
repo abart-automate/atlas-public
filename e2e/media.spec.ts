@@ -154,6 +154,8 @@ test('Rapid capture saves every shot from the in-app camera, in order', async ({
   await page.getByRole('button', { name: 'Start camera (Rapid)' }).click();
   const shutter = page.getByRole('button', { name: 'Shutter' });
   await expect(shutter).toBeEnabled({ timeout: 15_000 });
+  // Chromium's fake camera offers no zoom or torch, so no controls show (the iPhone's do).
+  await expect(page.getByLabel('Camera controls')).toHaveCount(0);
   for (let shot = 0; shot < 3; shot += 1) await shutter.click();
   await page.getByRole('button', { name: 'Stop camera' }).click();
   await expect(page.getByText('Camera off.')).toBeVisible({ timeout: 30_000 });

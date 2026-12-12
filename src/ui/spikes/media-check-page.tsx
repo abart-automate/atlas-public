@@ -9,7 +9,9 @@
 import { IonButton, IonNote } from '@ionic/react';
 import { useEffect, useRef, useState } from 'react';
 import { startCamera, type CameraShooter } from '../media/camera-device.ts';
+import { CameraControls } from '../media/camera-controls.ts';
 import type { ClipKind } from '../media/clip-recording.ts';
+import { CameraControlBar } from './camera-control-bar.tsx';
 import { startBrowserRecorder, videoRecorder } from '../media/media-recorders.ts';
 import { MAX_PENDING_SHOTS } from '../media/rapid-capture.ts';
 import {
@@ -114,6 +116,7 @@ function RapidSection({ onRow, onRunning }: RapidSectionProps) {
         </IonButton>
       ) : (
         <>
+          <CameraControlBar controls={session.camera.controls} onError={setNote} />
           <IonButton disabled={pending >= MAX_PENDING_SHOTS} onClick={shutter}>
             Shutter
           </IonButton>
@@ -154,6 +157,7 @@ function ClipSection({ kind, onRow, onRunning }: ClipSectionProps) {
   const preview = useRef<HTMLVideoElement>(null);
   const text = CLIP_TEXT[kind];
   const [check, setCheck] = useState<ClipCheck>();
+  const [controls, setControls] = useState<CameraControls>();
   const [busy, setBusy] = useState(false);
   const [startedAt, setStartedAt] = useState(0);
   const [seconds, setSeconds] = useState(0);
@@ -195,7 +199,12 @@ function ClipSection({ kind, onRow, onRunning }: ClipSectionProps) {
       const element = preview.current;
       const started = await startClipCheck(
         kind,
-        kind === 'video' && element !== null ? videoRecorder(element) : startBrowserRecorder,
+        kind === 'video' && element !== null
+          ? videoRecorder(element, (stream) => {
+              const [track] = stream.getVideoTracks();
+              if (track !== undefined) setControls(new CameraControls(track));
+            })
+          : startBrowserRecorder,
       );
       live.current = started;
       setCheck(started);
@@ -210,6 +219,7 @@ function ClipSection({ kind, onRow, onRunning }: ClipSectionProps) {
       if (check === undefined) return;
       live.current = undefined;
       setCheck(undefined);
+      setControls(undefined);
       onRunning(false);
       if (save) {
         setNote('Saving…');
@@ -233,6 +243,7 @@ function ClipSection({ kind, onRow, onRunning }: ClipSectionProps) {
         </IonButton>
       ) : (
         <>
+          {controls !== undefined && <CameraControlBar controls={controls} onError={setNote} />}
           <IonButton disabled={busy} onClick={() => void finish(true)}>
             Stop and save
           </IonButton>

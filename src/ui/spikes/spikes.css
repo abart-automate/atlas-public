@@ -56,3 +56,11 @@
   background: var(--ion-color-light, #eee);
   flex: none;
 }
+
+/* Media device check (D5): zoom steps and torch under the camera preview. */
+.camera-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+}

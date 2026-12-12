@@ -14,6 +14,8 @@
  * @packageDocumentation
  */
 
+import { CameraControls } from './camera-controls.ts';
+
 // ANDROID-RISK: R-01 (the video stream may be smaller than the sensor on Android, so shots go
 // through takePhoto), R-02 (`facingMode: environment` may pick an ultra-wide back camera).
 
@@ -176,6 +178,8 @@ export async function takePhoto(track: MediaStreamTrack): Promise<Blob> {
 export interface CameraShooter {
   /** How shots are taken, from {@link chooseShotMethod}. */
   readonly method: ShotMethod;
+  /** Zoom and torch, where the camera offers them. */
+  readonly controls: CameraControls;
   /** Camera label, settings and capabilities, for results. */
   readonly details: Record<string, unknown>;
   /** Takes one shot. */
@@ -196,6 +200,7 @@ export async function startCamera(preview: HTMLVideoElement): Promise<CameraShoo
   const method = chooseShotMethod(settings, camera.photoSize);
   return {
     method,
+    controls: new CameraControls(camera.track),
     details: { ...camera.details, shotMethod: method },
     shoot: () => (method === 'photo' ? takePhoto(camera.track) : grabFrame(preview)),
     stop: () => {
