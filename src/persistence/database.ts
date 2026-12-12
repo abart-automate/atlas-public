@@ -2,12 +2,14 @@
  * The IndexedDB database: its stores, their indexes and the rows they hold.
  *
  * Database versions are append-only: a shipped version is never edited. A schema change adds a
- * new entry to {@link DATABASE_VERSIONS}, with an upgrade function when stored rows must change.
+ * new entry to {@link DATABASE_VERSIONS}, with an upgrade in `migrations/database-upgrades.ts`
+ * when stored rows must change, and a fixture of the old version's data for the migration tests.
  *
  * @packageDocumentation
  */
 import Dexie, { type DexieOptions, type EntityTable } from 'dexie';
 import type { Completion, LinkKind, RecordEnvelope } from '../domain/index.ts';
+import { DATABASE_UPGRADES, type DatabaseUpgrade } from './migrations/database-upgrades.ts';
 
 /** Every saved record, whatever its class. Tombstoned records stay (`deleted: true`). */
 export type RecordRow = RecordEnvelope;
@@ -123,6 +125,18 @@ export const DATABASE_VERSIONS: readonly DatabaseVersion[] = [
 /** The database name, one for every project (DECISIONS › Databases). */
 export const DATABASE_NAME = 'controls-atlas';
 
+/** The versions a database is opened with, and their upgrades. Tests add trial versions. */
+export interface DatabaseSchema {
+  readonly versions: readonly DatabaseVersion[];
+  readonly upgrades: Readonly<Record<number, DatabaseUpgrade>>;
+}
+
+/** The shipped database versions and upgrades. */
+export const DATABASE_SCHEMA: DatabaseSchema = {
+  versions: DATABASE_VERSIONS,
+  upgrades: DATABASE_UPGRADES,
+};
+
 /** The Controls Atlas database, with every version applied. */
 export class AtlasDatabase extends Dexie {
   declare readonly records: EntityTable<RecordRow, 'id'>;
@@ -134,10 +148,19 @@ export class AtlasDatabase extends Dexie {
   declare readonly userAttributes: EntityTable<UserAttributesRow, 'classId'>;
 
   /**
-   * Opens (lazily) the database called `name`. Tests pass fake-indexeddb through `options`.
+   * Opens (lazily) the database called `name`. Tests pass fake-indexeddb through `options`, and
+   * may open it at an older version, or with a trial one, through `schema`.
    */
-  constructor(name: string = DATABASE_NAME, options?: DexieOptions) {
+  constructor(
+    name: string = DATABASE_NAME,
+    options?: DexieOptions,
+    schema: DatabaseSchema = DATABASE_SCHEMA,
+  ) {
     super(name, options);
-    for (const { version, stores } of DATABASE_VERSIONS) this.version(version).stores(stores);
+    for (const { version, stores } of schema.versions) {
+      const declared = this.version(version).stores(stores);
+      const upgrade = schema.upgrades[version];
+      if (upgrade !== undefined) declared.upgrade(upgrade);
+    }
   }
 }
