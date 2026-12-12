@@ -1,8 +1,8 @@
 /**
  * The link index: one row per link a record makes (reference, children, switch port), written in
  * the same transaction as the record. The other side of every link is found here, so it is never
- * stored twice (DECISIONS › Links store). Feeds the derived `switchLinks` field and the switch port
- * picker; the reference and delete rules use it too (D1, D2).
+ * stored twice (DECISIONS › Links store). Feeds the derived `switchLinks` field, the switch port
+ * picker, and the references a delete checks (DECISIONS › Delete rules).
  *
  * @packageDocumentation
  */
@@ -16,6 +16,7 @@ import {
   valueAtPath,
   walkFields,
   type ClassDefinition,
+  type LinkKind,
 } from '../domain/index.ts';
 import type { AtlasDatabase, LinkRow, RecordRow, SummaryRow } from './database.ts';
 import { readableRecord, type RecordSchema } from './stored-records.ts';
@@ -74,6 +75,37 @@ export interface PickingSwitchPort {
   readonly vlanId: number;
 }
 
+/** A link to a record from another live record, with what a delete preview shows of it. */
+export interface Reference {
+  readonly recordId: string;
+  readonly classId: string;
+  /** Name of the linking record; empty when it has no summary (it cannot be read). */
+  readonly recordName: string;
+  readonly kind: LinkKind;
+  /** Path of the linking field, such as `panel`, `cards`, `switchPorts` or `ports`. */
+  readonly fieldPath: string;
+  /** For a switch port or a port's Network, the port row that holds the link. */
+  readonly rowId?: string;
+  /** For a switch port, the linked port on the record. */
+  readonly portId?: string;
+  /**
+   * Whether it blocks deleting the record. Every link does but a parent's children link: a
+   * deleted child is taken out of its parent's list instead (DECISIONS › Delete rules).
+   */
+  readonly blocksDelete: boolean;
+}
+
+/** What links to a record, and the records it holds as children. */
+export interface RecordReferences {
+  /** Links from other live records, by record name then field path. */
+  readonly referencedBy: readonly Reference[];
+  /**
+   * Live records in its children fields, and theirs, at any depth: what "delete with children"
+   * tombstones with it (DECISIONS › Delete rules). Parents before their children.
+   */
+  readonly children: readonly SummaryRow[];
+}
+
 /** Questions answered from the link index. */
 export class LinkQueries {
   readonly #db: AtlasDatabase;
@@ -87,6 +119,41 @@ export class LinkQueries {
   /** Every link to `recordId`, from live records. */
   async linksTo(recordId: string): Promise<LinkRow[]> {
     return this.#db.links.where('toRecordId').equals(recordId).toArray();
+  }
+
+  /**
+   * Every link to `recordId` from other live records (references, a parent's children link,
+   * switch ports and port Networks), and the live records it holds as children. A record's links
+   * to itself are left out: they never stop it being deleted. Read from the link index, so no
+   * class is named.
+   */
+  async references(recordId: string): Promise<RecordReferences> {
+    const db = this.#db;
+    return db.transaction('r', db.links, db.summaries, db.records, async () => {
+      const incoming = (await this.linksTo(recordId)).filter((l) => l.fromRecordId !== recordId);
+      const from = await namesOf(db, [...new Set(incoming.map((l) => l.fromRecordId))]);
+      const referencedBy = incoming
+        .map((link): Reference => {
+          const source = from.get(link.fromRecordId);
+          return {
+            recordId: link.fromRecordId,
+            classId: source?.classId ?? '',
+            recordName: source?.name ?? '',
+            kind: link.kind,
+            fieldPath: link.fromPath,
+            ...(link.fromRowId === undefined ? {} : { rowId: link.fromRowId }),
+            ...(link.toPortId === undefined ? {} : { portId: link.toPortId }),
+            blocksDelete: link.kind !== 'children',
+          };
+        })
+        .sort(
+          (a, b) =>
+            a.recordName.localeCompare(b.recordName) ||
+            a.recordId.localeCompare(b.recordId) ||
+            a.fieldPath.localeCompare(b.fieldPath),
+        );
+      return { referencedBy, children: await descendantsOf(db, recordId) };
+    });
   }
 
   /** The switch ports linking to a port of `recordId`: the derived `switchLinks` field. */
@@ -168,6 +235,48 @@ export class LinkQueries {
         );
     });
   }
+}
+
+/**
+ * Class and name of each of `ids`, from its summary, or from its stored row (with no name) when it
+ * has none, so a link from a record that cannot be read is still reported.
+ */
+async function namesOf(
+  db: AtlasDatabase,
+  ids: readonly string[],
+): Promise<Map<string, { readonly classId: string; readonly name: string }>> {
+  const names = new Map<string, { readonly classId: string; readonly name: string }>();
+  const summaries = await db.summaries.bulkGet([...ids]);
+  for (const summary of summaries) if (summary !== undefined) names.set(summary.id, summary);
+  const missing = ids.filter((id) => !names.has(id));
+  for (const row of await db.records.bulkGet(missing)) {
+    if (row !== undefined) names.set(row.id, { classId: row.classId, name: '' });
+  }
+  return names;
+}
+
+/**
+ * The live records in the children fields of `recordId`, and in theirs, breadth first. Each is
+ * listed once, so a cycle of children ends. A child with no summary (tombstoned or missing) is
+ * left out, with its own children.
+ */
+async function descendantsOf(db: AtlasDatabase, recordId: string): Promise<SummaryRow[]> {
+  const found: SummaryRow[] = [];
+  const seen = new Set([recordId]);
+  let level = [recordId];
+  while (level.length > 0) {
+    const links = await db.links.where('fromRecordId').anyOf(level).toArray();
+    const ids: string[] = [];
+    for (const link of links) {
+      if (link.kind !== 'children' || seen.has(link.toRecordId)) continue;
+      seen.add(link.toRecordId);
+      ids.push(link.toRecordId);
+    }
+    const children = (await db.summaries.bulkGet(ids)).filter((row) => row !== undefined);
+    found.push(...children);
+    level = children.map((child) => child.id);
+  }
+  return found;
 }
 
 /**

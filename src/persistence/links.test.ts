@@ -228,3 +228,105 @@ describe('referenceOptions', () => {
     await expect(repository.links.referenceOptions('p1', 'robot', 'area', {})).rejects.toThrow();
   });
 });
+
+describe('references', () => {
+  it('lists every link to a record, and the children it holds at any depth', async () => {
+    const db = testDatabase();
+    await db.records.bulkAdd([
+      stored('a1', 'area', { name: 'Line 1', parentArea: ['a1'] }),
+      stored('a2', 'area', { name: 'Line 2', parentArea: ['a1'] }),
+      ethernet('n10', 10),
+      stored('c1', 'controller', { name: 'Rack', area: ['a1'], cards: ['k1', 'k2', 'kX'] }),
+      stored('k1', 'card', { name: 'Slot 1', type: 'network', ports: [port('e1', 'n10')] }),
+      stored('k2', 'card', { name: 'Slot 2' }),
+      stored('kX', 'card', { name: 'Gone' }, { deleted: true }),
+      stored('d1', 'device', { name: 'Drive', area: ['a1'], ports: [port('e2', 'n10')] }),
+      stored('d2', 'device', { name: 'Dead', area: ['a1'] }, { deleted: true }),
+      stored('s1', 'networkSwitch', {
+        name: 'SW1',
+        switchPorts: [{ id: 'r1', number: '1', link: { recordId: 'k1', portId: 'e1' } }],
+      }),
+    ]);
+    const repository = repositoryOn(db);
+    await repository.rebuildDerived('p1');
+    const { links } = repository;
+    const ref = (recordId: string, classId: string, recordName: string) => ({
+      recordId,
+      classId,
+      recordName,
+    });
+
+    const area = await links.references('a1');
+    expect(area.referencedBy).toEqual([
+      { ...ref('d1', 'device', 'Drive'), kind: 'reference', fieldPath: 'area', blocksDelete: true },
+      {
+        ...ref('a2', 'area', 'Line 2'),
+        kind: 'reference',
+        fieldPath: 'parentArea',
+        blocksDelete: true,
+      },
+      {
+        ...ref('c1', 'controller', 'Rack'),
+        kind: 'reference',
+        fieldPath: 'area',
+        blocksDelete: true,
+      },
+    ]);
+    expect(area.children).toEqual([]);
+
+    const network = await links.references('n10');
+    expect(network.referencedBy.map((r) => [r.recordId, r.kind, r.fieldPath, r.rowId])).toEqual([
+      ['d1', 'portNetwork', 'ports', 'e2'],
+      ['k1', 'portNetwork', 'ports', 'e1'],
+    ]);
+
+    const card = await links.references('k1');
+    expect(card.referencedBy).toEqual([
+      {
+        ...ref('c1', 'controller', 'Rack'),
+        kind: 'children',
+        fieldPath: 'cards',
+        blocksDelete: false,
+      },
+      {
+        ...ref('s1', 'networkSwitch', 'SW1'),
+        kind: 'switchPort',
+        fieldPath: 'switchPorts',
+        rowId: 'r1',
+        portId: 'e1',
+        blocksDelete: true,
+      },
+    ]);
+
+    expect((await links.references('c1')).children.map((s) => s.id)).toEqual(['k1', 'k2']);
+    expect(await links.references('none')).toEqual({ referencedBy: [], children: [] });
+  });
+
+  it('reports a link from a record with no summary, and ends a cycle of children', async () => {
+    const db = testDatabase();
+    await db.records.bulkAdd([
+      stored('c1', 'controller', { name: 'A', cards: ['c2'] }),
+      stored('c2', 'controller', { name: 'B', cards: ['c1', 'c3'] }),
+      stored('c3', 'controller', { name: 'C', cards: ['c2'] }),
+      stored('d1', 'device', { area: ['a1'] }),
+    ]);
+    const repository = repositoryOn(db);
+    await repository.rebuildDerived('p1');
+    await db.summaries.delete('d1');
+
+    expect((await repository.links.references('a1')).referencedBy).toEqual([
+      {
+        recordId: 'd1',
+        classId: 'device',
+        recordName: '',
+        kind: 'reference',
+        fieldPath: 'area',
+        blocksDelete: true,
+      },
+    ]);
+    expect((await repository.links.references('c1')).children.map((s) => s.id)).toEqual([
+      'c2',
+      'c3',
+    ]);
+  });
+});

@@ -14,6 +14,7 @@ const rack = defineClass({
     { id: 'area', type: 'reference', label: 'Area', target: 'area', multiple: false, ...shown },
     { id: 'cards', type: 'children', label: 'Cards', childClass: 'card', ...shown },
     { id: 'switchPorts', type: 'switchPorts', label: 'Switch ports', ...shown },
+    { id: 'ports', type: 'ports', label: 'Ports', ...shown },
     {
       id: 'power',
       type: 'group',
@@ -43,7 +44,7 @@ const rack = defineClass({
 });
 
 describe('recordLinks', () => {
-  it('reads every reference, child and linked switch port, once each', () => {
+  it('reads every reference, child, linked switch port and port Network, once each', () => {
     const links = recordLinks(rack, {
       area: ['a1'],
       cards: ['c1', 'c2', 'c1'],
@@ -51,6 +52,13 @@ describe('recordLinks', () => {
       switchPorts: [
         { id: 'r1', number: '1', link: { recordId: 'd1', portId: 'e1' } },
         { id: 'r2', number: '2' },
+      ],
+      ports: [
+        { id: 'e1', number: '1', networkId: 'n1', params: {} },
+        { id: 'e2', number: '2', networkId: '', params: {} },
+        { id: 'e3', number: '3', networkId: 'n1', params: {} },
+        { number: '4', networkId: 'n1' },
+        'junk',
       ],
     });
     expect(links).toEqual([
@@ -64,6 +72,8 @@ describe('recordLinks', () => {
         toRecordId: 'd1',
         toPortId: 'e1',
       },
+      { kind: 'portNetwork', fromPath: 'ports', fromRowId: 'e1', toRecordId: 'n1' },
+      { kind: 'portNetwork', fromPath: 'ports', fromRowId: 'e3', toRecordId: 'n1' },
       { kind: 'reference', fromPath: 'power.source', toRecordId: 'pw1' },
     ]);
     expect(links.map(linkKey)).toEqual([
@@ -71,6 +81,8 @@ describe('recordLinks', () => {
       'cards||c1|',
       'cards||c2|',
       'switchPorts|r1|d1|e1',
+      'ports|e1|n1|',
+      'ports|e3|n1|',
       'power.source||pw1|',
     ]);
   });

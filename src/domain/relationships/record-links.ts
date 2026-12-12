@@ -1,6 +1,6 @@
 /**
  * The links a record makes, read from its values: one per record ID in a reference or children
- * field, and one per switch port that links to a port. Links are stored once, on the record that
+ * field, one per switch port that links to a port, and one per port row on a Network. Links are stored once, on the record that
  * makes them; the other side is found through an index (DECISIONS › Links store).
  *
  * @packageDocumentation
@@ -10,15 +10,18 @@ import { applicableFields, valueAtPath } from '../schema/conditions.ts';
 import type { ClassDefinition } from '../schema/define-class.ts';
 import { walkFields } from '../schema/field-tree.ts';
 
-/** What made a link: a reference field, a children field, or a switch port. */
-export type LinkKind = 'reference' | 'children' | 'switchPort';
+/**
+ * What made a link: a reference field, a children field, a switch port, or a port row's Network
+ * (DECISIONS › Port networks).
+ */
+export type LinkKind = 'reference' | 'children' | 'switchPort' | 'portNetwork';
 
 /** One link from a record to another record (and, for a switch port, to one of its ports). */
 export interface RecordLink {
   readonly kind: LinkKind;
   /** Path of the linking field, such as `panel` or `switchPorts`. */
   readonly fromPath: string;
-  /** For a switch port, the ID of the port row that holds the link. */
+  /** For a switch port or a port's Network, the ID of the port row that holds the link. */
   readonly fromRowId?: string;
   readonly toRecordId: string;
   /** For a switch port, the ID of the linked port on the other record. */
@@ -43,6 +46,13 @@ export function recordLinks(
     if (field.type === 'reference' || field.type === 'children') {
       for (const id of items) {
         if (typeof id === 'string') add({ kind: field.type, fromPath: path, toRecordId: id });
+      }
+    } else if (field.type === 'ports') {
+      for (const row of items) {
+        if (!isObject(row) || typeof row['id'] !== 'string') continue;
+        const { id, networkId } = row;
+        if (typeof networkId !== 'string' || networkId === '') continue;
+        add({ kind: 'portNetwork', fromPath: path, fromRowId: id, toRecordId: networkId });
       }
     } else if (field.type === 'switchPorts') {
       for (const row of items) {
