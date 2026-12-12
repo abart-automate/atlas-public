@@ -55,4 +55,11 @@ export const SPIKES: readonly SpikeDefinition[] = [
     summary: 'Does the keyboard offer the contact-card name for autocomplete="name"?',
     Page: lazy(() => import('./user-name-autofill.tsx')),
   },
+  {
+    name: 'persistence',
+    title: 'Persistence (Phase 2 check)',
+    summary:
+      'Create, edit, undo and delete on real IndexedDB; relaunch offline; check it survived.',
+    Page: lazy(() => import('./persistence-check-page.tsx')),
+  },
 ];
