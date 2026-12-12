@@ -102,6 +102,7 @@ export default defineConfig({
       thresholds: {
         'src/domain/**': COVERAGE_GATE,
         'src/persistence/**': COVERAGE_GATE,
+        'src/io/**': COVERAGE_GATE,
       },
     },
   },
