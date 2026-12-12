@@ -10,3 +10,4 @@ export * from './zip/split-zip.ts';
 export * from './zip-export.ts';
 export * from './zip/zip-reader.ts';
 export * from './read-import.ts';
+export * from './migrate-import.ts';
