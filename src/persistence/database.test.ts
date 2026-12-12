@@ -21,7 +21,9 @@ describe('the database', () => {
     );
     expect(stores).toEqual({
       history: ['++seq', '[projectId+seq]', 'recordId'],
+      blobs: ['key'],
       links: ['id', 'projectId', 'fromRecordId', 'toRecordId', '[toRecordId+toPortId]'],
+      media: ['id', 'projectId', 'recordId', '[recordId+slotPath]'],
       records: ['id', 'projectId', '[projectId+classId]'],
       rollups: ['scopeId', 'projectId'],
       settings: ['key'],

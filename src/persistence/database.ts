@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 import Dexie, { type DexieOptions, type EntityTable } from 'dexie';
-import type { Completion, LinkKind, RecordEnvelope } from '../domain/index.ts';
+import type { Completion, LinkKind, MediaItem, RecordEnvelope } from '../domain/index.ts';
 import { DATABASE_UPGRADES, type DatabaseUpgrade } from './migrations/database-upgrades.ts';
 
 /** Every saved record, whatever its class. Tombstoned records stay (`deleted: true`). */
@@ -82,6 +82,18 @@ export interface HistoryRow {
   readonly undone?: boolean;
 }
 
+/** One photo, video or audio clip; its record's media slot lists its ID (tombstones stay). */
+export type MediaRow = MediaItem;
+
+/**
+ * One stored file: a media item's original, byte for byte, or its thumbnail. Kept apart from the
+ * media rows so lists and checks never load file bytes.
+ */
+export interface BlobRow {
+  readonly key: string;
+  readonly blob: Blob;
+}
+
 /** One setting, such as a required override (`classId.fieldPath`), the user name or the theme. */
 export interface SettingRow {
   readonly key: string;
@@ -105,7 +117,8 @@ export interface DatabaseVersion {
  *
  * Indexes serve the Phase 2 queries: records and summaries by project and class, summaries by
  * Area and Panel for filters, links by either end (references and the switch port picker),
- * roll-ups by project, and history in order per project and by record.
+ * roll-ups by project, and history in order per project and by record. Version 2 adds media
+ * items by project, by record and by record slot, and blobs by key.
  */
 export const DATABASE_VERSIONS: readonly DatabaseVersion[] = [
   {
@@ -118,6 +131,21 @@ export const DATABASE_VERSIONS: readonly DatabaseVersion[] = [
       history: '++seq, [projectId+seq], recordId',
       settings: 'key',
       userAttributes: 'classId',
+    },
+  },
+  {
+    // Phase 3: media items, and the blob store for originals and thumbnails.
+    version: 2,
+    stores: {
+      records: 'id, projectId, [projectId+classId]',
+      summaries: 'id, [projectId+classId], [projectId+areaId], [projectId+panelId]',
+      links: 'id, projectId, fromRecordId, toRecordId, [toRecordId+toPortId]',
+      rollups: 'scopeId, projectId',
+      history: '++seq, [projectId+seq], recordId',
+      settings: 'key',
+      userAttributes: 'classId',
+      media: 'id, projectId, recordId, [recordId+slotPath]',
+      blobs: 'key',
     },
   },
 ];
@@ -146,6 +174,8 @@ export class AtlasDatabase extends Dexie {
   declare readonly history: EntityTable<HistoryRow, 'seq'>;
   declare readonly settings: EntityTable<SettingRow, 'key'>;
   declare readonly userAttributes: EntityTable<UserAttributesRow, 'classId'>;
+  declare readonly media: EntityTable<MediaRow, 'id'>;
+  declare readonly blobs: EntityTable<BlobRow, 'key'>;
 
   /**
    * Opens (lazily) the database called `name`. Tests pass fake-indexeddb through `options`, and
