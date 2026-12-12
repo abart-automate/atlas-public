@@ -129,30 +129,35 @@ export default function ExportCheckPage() {
 
         step = 'import';
         setStatus('Reading parts…');
-        let quarter = 0;
-        const importStarted = performance.now();
-        const imported = await importCheck(
-          db,
-          repository,
-          exported,
-          (progress) => {
+        /** Logs every quarter of a stage's bytes, and shows its progress as the status. */
+        const quarters = (stage: string, doing: string) => {
+          let quarter = 0;
+          const stageStarted = performance.now();
+          return (progress: { readonly bytes: number; readonly total: number }) => {
             const reached = Math.floor((4 * progress.bytes) / Math.max(1, progress.total));
             if (reached > quarter) {
               quarter = reached;
               add({
-                action: `import read ${String(25 * reached)}%`,
+                action: `import ${stage} ${String(25 * reached)}%`,
                 mb: toMB(progress.bytes),
-                ms: Math.round(performance.now() - importStarted),
+                ms: Math.round(performance.now() - stageStarted),
               });
             }
             setStatus(
-              `Reading parts: ${String(toMB(progress.bytes))} of ${String(toMB(progress.total))} MB…`,
+              `${doing}: ${String(toMB(progress.bytes))} of ${String(toMB(progress.total))} MB…`,
             );
-          },
+          };
+        };
+        const imported = await importCheck(
+          db,
+          repository,
+          exported,
+          quarters('read', 'Reading parts'),
           (stage, ms) => {
             add({ action: `import ${stage} done`, ms });
             setStatus(stage === 'read' ? 'Dry run…' : stage === 'dry run' ? 'Applying…' : '');
           },
+          quarters('apply', 'Storing files'),
         );
         add({
           action: 'import',

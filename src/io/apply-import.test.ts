@@ -89,6 +89,41 @@ describe('applyImport', () => {
     expect(await repositoryOn(to).checkDerived('p1')).toEqual([]);
   });
 
+  it('stores blobs in batches, as copies, and reports the bytes stored', async () => {
+    const from = await samplePhone();
+    const to = testDatabase();
+    const run = await zipToDryRun(from, to);
+    const sizes = run.writes.blobs.map(([, blob]) => blob.size);
+    const total = sizes.reduce((sum, size) => sum + size, 0);
+    const progress: number[] = [];
+    await repositoryOn(to).applyImport(run.projectId, run.writes, {
+      batchBytes: 1,
+      onProgress: (p) => {
+        expect(p.total).toBe(total);
+        progress.push(p.bytes);
+      },
+    });
+    // One blob per batch with a 1-byte batch size.
+    expect(progress).toHaveLength(sizes.length);
+    expect(progress.at(-1)).toBe(total);
+    for (const [key, blob] of run.writes.blobs) {
+      const stored = (await to.blobs.get(key))?.blob;
+      expect(await bytes(stored)).toEqual(await bytes(blob));
+    }
+  });
+
+  it('reports progress through applyImport, and none when every blob is already stored', async () => {
+    const from = await samplePhone();
+    const to = testDatabase();
+    const run = await zipToDryRun(from, to);
+    const seen: number[] = [];
+    await applyImport(repositoryOn(to), run, (p) => seen.push(p.bytes));
+    expect(seen.length).toBeGreaterThan(0);
+    const again: number[] = [];
+    await applyImport(repositoryOn(to), run, (p) => again.push(p.bytes));
+    expect(again).toEqual([]);
+  });
+
   it('round-trips through a JSON export, without the media bytes', async () => {
     const from = await samplePhone();
     const snapshot = await exportSnapshot(from, schema, 'p1');

@@ -242,6 +242,7 @@ export async function importCheck(
   exported: ZipExport,
   onProgress?: ImportProgress,
   onStage?: (stage: 'read' | 'dry run' | 'apply', ms: number) => void,
+  onApplyProgress?: ImportProgress,
 ): Promise<ImportCheck> {
   const schema = { classes: CLASSES, migrations: MIGRATIONS };
   let started = performance.now();
@@ -266,7 +267,7 @@ export async function importCheck(
   ];
   if (!run.ready) throw new Error(`Dry run not ready: ${problems.join('; ') || 'ties to choose'}`);
   started = performance.now();
-  await applyImport(repository, run);
+  await applyImport(repository, run, onApplyProgress);
   const applyMs = since(started);
   onStage?.('apply', applyMs);
   return {

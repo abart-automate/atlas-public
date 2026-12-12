@@ -53,6 +53,36 @@ export { StoredRecordError } from './stored-records.ts';
 /** How many undo steps each project keeps (DECISIONS › Undo). */
 export const HISTORY_STEPS = 200;
 
+/** About how many blob bytes an import stores per transaction. */
+export const APPLY_BATCH_BYTES = 32 * 1024 * 1024;
+
+/** Bytes read at a time when copying a blob into memory. */
+const COPY_READ_BYTES = 8 * 1024 * 1024;
+
+/** Progress of storing an import's blobs: bytes stored of those to store. */
+export type ByteProgress = (progress: { readonly bytes: number; readonly total: number }) => void;
+
+/** Options for {@link RecordRepository.applyImport}. */
+export interface ApplyImportOptions {
+  readonly onProgress?: ByteProgress;
+  /** Blob bytes per transaction; {@link APPLY_BATCH_BYTES} by default (smaller in tests). */
+  readonly batchBytes?: number;
+}
+
+/**
+ * A copy of `blob` held in memory, read in pieces so no single large buffer is needed. Used where
+ * the browser cannot store the original (a slice of a file pieced together from stored blobs).
+ */
+async function copiedBlob(blob: Blob): Promise<Blob> {
+  const pieces: ArrayBuffer[] = [];
+  for (let start = 0; start < blob.size; start += COPY_READ_BYTES) {
+    pieces.push(
+      await blob.slice(start, Math.min(blob.size, start + COPY_READ_BYTES)).arrayBuffer(),
+    );
+  }
+  return new Blob(pieces, { type: blob.type });
+}
+
 /** What the repository works with. Injected, so tests can fix the session and the schema. */
 export interface RepositoryContext extends RecordSchema {
   readonly db: AtlasDatabase;
@@ -515,20 +545,42 @@ export class RecordRepository {
   }
 
   /**
-   * Writes a confirmed import into `projectId` (Phase 4 C5). Blobs go first, each on its own, and
-   * a key already stored is kept (blobs are never changed, so a stopped import leaves at most
-   * unused blobs). Then records, media items and custom field definitions are written in one
-   * transaction with the project's derived stores rebuilt, so a failure leaves them as they were.
-   * The project's undo history is cleared: an import is not an undo step and earlier steps may no
-   * longer apply (DECISIONS › Import and undo).
+   * Writes a confirmed import into `projectId` (Phase 4 C5). Blobs go first, in transactions of
+   * about `batchBytes`, and a key already stored is kept (blobs are never changed, so a stopped
+   * import leaves at most unused blobs). Each blob is copied into memory before it is stored: on
+   * an iPhone, storing a slice of a large export part fails with "Error preparing Blob/File data"
+   * (export check, 2026-12-12). `onProgress` is called after each batch. Then records, media items
+   * and custom field definitions are written in one transaction with the project's derived stores
+   * rebuilt, so a failure leaves them as they were. The project's undo history is cleared: an
+   * import is not an undo step and earlier steps may no longer apply (DECISIONS › Import and undo).
    */
-  async applyImport(projectId: string, writes: ImportWrites): Promise<void> {
+  async applyImport(
+    projectId: string,
+    writes: ImportWrites,
+    { onProgress, batchBytes = APPLY_BATCH_BYTES }: ApplyImportOptions = {},
+  ): Promise<void> {
     const { db } = this.#context;
     const keys = writes.blobs.map(([key]) => key);
     const stored = new Set(await db.blobs.where(':id').anyOf(keys).primaryKeys());
-    for (const [key, blob] of writes.blobs) {
-      if (!stored.has(key)) await db.blobs.put({ key, blob });
+    const todo = writes.blobs.filter(([key]) => !stored.has(key));
+    const total = todo.reduce((sum, [, blob]) => sum + blob.size, 0);
+    let done = 0;
+    let batch: BlobRow[] = [];
+    let pending = 0;
+    const flush = async () => {
+      if (batch.length === 0) return;
+      await db.blobs.bulkPut(batch);
+      done += pending;
+      batch = [];
+      pending = 0;
+      onProgress?.({ bytes: done, total });
+    };
+    for (const [key, blob] of todo) {
+      batch.push({ key, blob: await copiedBlob(blob) });
+      pending += blob.size;
+      if (pending >= batchBytes) await flush();
     }
+    await flush();
     await db.transaction('rw', [...derivedTables(db), db.history], async () => {
       await db.records.bulkPut([...writes.records]);
       await db.media.bulkPut([...writes.media]);

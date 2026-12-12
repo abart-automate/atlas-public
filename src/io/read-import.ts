@@ -20,6 +20,7 @@ import {
   type Manifest,
   type PartIndex,
 } from './format/export-format.ts';
+import type { ByteProgress } from '../persistence/record-repository.ts';
 import { sha256Hex } from './json-export.ts';
 import {
   blobCrc32,
@@ -57,7 +58,7 @@ export type ImportRead =
   | { readonly ok: false; readonly problems: readonly ImportProblem[] };
 
 /** Progress of the checksum pass: bytes checked of the media bytes in all parts. */
-export type ImportProgress = (progress: { readonly bytes: number; readonly total: number }) => void;
+export type ImportProgress = ByteProgress;
 
 const ZIP_START = [0x50, 0x4b]; // "PK"
 

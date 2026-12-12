@@ -5,14 +5,18 @@
  *
  * @packageDocumentation
  */
-import type { RecordRepository } from '../persistence/record-repository.ts';
+import type { ByteProgress, RecordRepository } from '../persistence/record-repository.ts';
 import type { DryRun } from './dry-run.ts';
 
-/** Writes the import `run` describes. Throws if it is not ready; run the dry run again first. */
+/**
+ * Writes the import `run` describes; `onProgress` follows the media bytes stored. Throws if it is
+ * not ready; run the dry run again first.
+ */
 export async function applyImport(
   repository: Pick<RecordRepository, 'applyImport'>,
   run: DryRun,
+  onProgress?: ByteProgress,
 ): Promise<void> {
   if (!run.ready) throw new Error('This import is not ready: resolve what its dry run lists first');
-  await repository.applyImport(run.projectId, run.writes);
+  await repository.applyImport(run.projectId, run.writes, onProgress ? { onProgress } : {});
 }
