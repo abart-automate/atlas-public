@@ -76,7 +76,13 @@ export default tseslint.config(
   {
     name: 'atlas/ignores',
     // Boundary fixtures break the rules on purpose; scripts/check-import-boundaries.ts lints them.
-    ignores: ['dist/', 'dev-dist/', 'coverage/', '.claude/', '**/__fixtures__/**'],
+    ignores: [
+      'dist/',
+      'dev-dist/',
+      'coverage/',
+      '.claude/',
+      '**/__fixtures__/import-boundaries.ts',
+    ],
   },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
