@@ -7,6 +7,7 @@ import {
   layersOutline,
 } from 'ionicons/icons';
 import { PlaceholderPage } from './placeholder-page.tsx';
+import { useHiddenEntry } from './spikes/hidden-entry.ts';
 import { UpdateToast } from './update-toast.tsx';
 
 /** One tab in the bottom tab bar. */
@@ -30,15 +31,20 @@ const TABS: readonly TabDefinition[] = [
 /**
  * The app shell: Ionic app root with a bottom tab bar and one empty page per tab.
  * Uses Ionic's router-less tabs; a router is added when drill-in navigation and deep links are
- * built.
+ * built. Tapping the More title five times opens the hidden device checks
+ * ({@link useHiddenEntry}).
  */
 export function AppShell() {
+  const openDeviceChecks = useHiddenEntry();
   return (
     <IonApp>
       <IonTabs>
         {TABS.map((tab) => (
           <IonTab key={tab.id} tab={tab.id}>
-            <PlaceholderPage title={tab.label} />
+            <PlaceholderPage
+              title={tab.label}
+              {...(tab.id === 'more' ? { onTitleTap: openDeviceChecks } : {})}
+            />
           </IonTab>
         ))}
         <IonTabBar slot="bottom">
