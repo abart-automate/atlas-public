@@ -81,16 +81,27 @@ function winners(sides: Sides, resolve: ResolveTie) {
 }
 
 /**
- * Whether `a` comes after `b` by `time`, then by device ID, so the order is the same on every
- * phone. ISO times compare as text when written the same way, as every stamp here is.
+ * Whether `a` comes after `b` by `key`, compared part by part as text. The key must hold every
+ * field taken from the row it picks (a time first, then who), so the pick depends only on what
+ * the rows read as: then merging in any order gives the same row. ISO times compare as text
+ * when written the same way, as every stamp here is.
  */
-function after<T extends { readonly deviceId: string }>(
-  a: T,
-  b: T,
-  time: (row: T) => string,
-): boolean {
-  return time(a) === time(b) ? a.deviceId > b.deviceId : time(a) > time(b);
+function after<T>(a: T, b: T, key: (row: T) => readonly string[]): boolean {
+  const left = key(a);
+  const right = key(b);
+  for (const [index, part] of left.entries()) {
+    const other = right[index] ?? '';
+    if (part !== other) return part > other;
+  }
+  return false;
 }
+
+/** Orders rows by their last save: time, then phone, then person. */
+const updateKey = (row: {
+  readonly updatedAt: string;
+  readonly deviceId: string;
+  readonly updatedBy: string;
+}) => [row.updatedAt, row.deviceId, row.updatedBy];
 
 /**
  * Merges `incoming` into `local`, the same record on this phone (absent when it is new here).
@@ -133,8 +144,10 @@ export function mergeRecord(
     typeof user === 'object' && user !== null && !Array.isArray(user)
       ? (user as Readonly<Record<string, unknown>>)
       : {};
-  const updater = after(incoming, local, (row) => row.updatedAt) ? incoming : local;
-  const creator = after(local, incoming, (row) => row.createdAt) ? incoming : local;
+  const updater = after(incoming, local, updateKey) ? incoming : local;
+  const creator = after(local, incoming, (row) => [row.createdAt, row.createdBy])
+    ? incoming
+    : local;
   return {
     row: {
       ...local,
@@ -186,7 +199,7 @@ export function mergeMediaItem(
     row = { ...row, [path]: after };
     if (!sameValue(before, after)) changes.push({ path, before, after });
   }
-  const updater = after(incoming, local, (row) => row.updatedAt) ? incoming : local;
+  const updater = after(incoming, local, updateKey) ? incoming : local;
   return {
     row: {
       ...row,
