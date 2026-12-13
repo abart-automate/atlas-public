@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -93,6 +94,15 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
     setupFiles: ['./vitest.setup.ts'],
+    // Ionic's components come from @lit/react, whose Node build (picked under Vitest) never sets
+    // properties or listens for events, so jsdom tests use its browser build.
+    alias: [
+      {
+        find: /^@lit\/react$/,
+        replacement: fileURLToPath(new URL('./node_modules/@lit/react/index.js', import.meta.url)),
+      },
+    ],
+    server: { deps: { inline: ['@ionic/react', '@stencil/react-output-target'] } },
     coverage: {
       enabled: true,
       provider: 'v8',
