@@ -122,7 +122,8 @@ export function memoryPartSink(): PartSink {
   return {
     push: (chunk) => chunks.push(chunk),
     drain: () => Promise.resolve(),
-    finish: () => Promise.resolve(new Blob(chunks as BlobPart[], { type: 'application/zip' })),
+    finish: () =>
+      Promise.resolve(new Blob(chunks as Uint8Array<ArrayBuffer>[], { type: 'application/zip' })),
   };
 }
 
