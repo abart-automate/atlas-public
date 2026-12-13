@@ -7,7 +7,10 @@ import { CurrentTab } from '../current-tab.tsx';
 import { FieldView } from './field-view.tsx';
 import { linkedIdsOf, LinkPicker } from './reference-field.tsx';
 
-afterEach(() => {
+afterEach(async () => {
+  // Dismiss open modals and wait: an unmount mid-dismiss makes Ionic's async teardown hit a
+  // detached node ("reading 'insertBefore'") after the test has ended.
+  await Promise.all(Array.from(document.querySelectorAll('ion-modal'), (modal) => modal.dismiss()));
   cleanup();
   // Ionic moves an open modal to the body, out of React's reach, so cleanup leaves it behind.
   document.body.replaceChildren();
