@@ -8,6 +8,8 @@
 import { IonItem, IonLabel } from '@ionic/react';
 import type { FieldDefinition } from '../../domain/index.ts';
 import type { FieldProps } from './field-props.ts';
+import { GroupFieldView } from './group-field.tsx';
+import { ClearanceFieldView, DimensionsFieldView } from './measure-fields.tsx';
 import { ReferenceFieldView } from './reference-field.tsx';
 import {
   BooleanFieldView,
@@ -37,6 +39,12 @@ export function FieldView(props: FieldProps) {
       return <ReferenceFieldView {...props} field={field} />;
     case 'derived':
       return <DerivedFieldView {...props} field={field} />;
+    case 'dimensions':
+      return <DimensionsFieldView {...props} field={field} />;
+    case 'clearance':
+      return <ClearanceFieldView {...props} field={field} />;
+    case 'group':
+      return <GroupFieldView {...props} field={field} />;
     default:
       return <PendingFieldView field={field} />;
   }

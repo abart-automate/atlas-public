@@ -222,8 +222,8 @@ const dimensions: FieldTypeHandler<'dimensions'> = {
   counted: true,
 };
 
-/** The six sides of a clearance, in export order. */
-const SIDES = ['top', 'bottom', 'left', 'right', 'front', 'back'] as const;
+/** The six sides of a clearance, in export order (also the order the form shows them in). */
+export const CLEARANCE_SIDES = ['top', 'bottom', 'left', 'right', 'front', 'back'] as const;
 
 const clearance: FieldTypeHandler<'clearance'> = {
   valueSchema: () =>
@@ -238,7 +238,7 @@ const clearance: FieldTypeHandler<'clearance'> = {
   isComplete: () => true,
   emptyValue: () => undefined,
   exportCells: (path, _field, value) =>
-    Object.fromEntries(SIDES.map((side) => [`${path}.${side}`, value?.[side] ?? null])),
+    Object.fromEntries(CLEARANCE_SIDES.map((side) => [`${path}.${side}`, value?.[side] ?? null])),
   counted: true,
 };
 

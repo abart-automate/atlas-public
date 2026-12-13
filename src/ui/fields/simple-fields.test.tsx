@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FieldDefinition } from '../../domain/index.ts';
-import type { FieldProps } from './field-props.ts';
+import { base, fire, inputValue, show } from '../__fixtures__/field-test.tsx';
 import { FieldView } from './field-view.tsx';
 import { parseNumber } from './simple-fields.tsx';
 import { COMMIT_PAUSE_MS } from './use-typed-text.ts';
@@ -11,34 +11,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
-
-const base = { required: false, hidden: false } as const;
-
-/** Renders one field and returns its container and the change spy. */
-function show(field: FieldDefinition, props: Partial<FieldProps> = {}) {
-  const onChange = vi.fn();
-  const view = render(
-    <FieldView
-      field={field}
-      path={field.id}
-      value={undefined}
-      errors={[]}
-      warnings={[]}
-      onChange={onChange}
-      {...props}
-    />,
-  );
-  return { ...view, onChange };
-}
-
-/** Fires an Ionic event on the first element matching `selector`. */
-function fire(container: HTMLElement, selector: string, name: string, detail: unknown) {
-  const element = container.querySelector(selector);
-  if (element === null) throw new Error(`no ${selector}`);
-  act(() => {
-    element.dispatchEvent(new CustomEvent(name, { detail, bubbles: true }));
-  });
-}
 
 describe('parseNumber', () => {
   it('reads numbers, blank and a decimal comma, and refuses other text', () => {
@@ -108,6 +80,39 @@ describe('FieldView', () => {
     const props = { field: text, path: 'tag', errors: [], warnings: [], onChange: vi.fn() };
     rerender(<FieldView {...props} value="B" />);
     expect((container.querySelector('ion-input') as unknown as { value: string }).value).toBe('B');
+  });
+
+  it('starts an empty text field with its prefill and never stores the prefill alone', () => {
+    const ip: FieldDefinition = {
+      ...base,
+      id: 'ipAddress',
+      type: 'text',
+      label: 'IP',
+      format: 'ipv4',
+    };
+    const { container, onChange, rerender } = show(ip, { prefill: '192.168.1.' });
+    expect(inputValue(container)).toBe('192.168.1.');
+    fire(container, 'ion-input', 'ionInput', { value: '192.168.1.20' });
+    fire(container, 'ion-input', 'ionBlur', {});
+    expect(onChange).toHaveBeenLastCalledWith('192.168.1.20');
+
+    const props = { field: ip, path: 'ipAddress', errors: [], warnings: [], onChange };
+    rerender(<FieldView {...props} value="192.168.1.20" prefill="192.168.1." />);
+    expect(inputValue(container)).toBe('192.168.1.20');
+    fire(container, 'ion-input', 'ionInput', { value: '192.168.1.' });
+    fire(container, 'ion-input', 'ionBlur', {});
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+    rerender(<FieldView {...props} value={undefined} prefill="192.168.1." />);
+    expect(inputValue(container)).toBe('192.168.1.');
+  });
+
+  it('commits nothing for an untouched prefill, and only a clear for the prefill with spaces', () => {
+    const { container, onChange } = show(text, { prefill: '10.0.' });
+    fire(container, 'ion-input', 'ionBlur', {});
+    fire(container, 'ion-input', 'ionInput', { value: '10.0. ' });
+    fire(container, 'ion-input', 'ionBlur', {});
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
 
   it('stores a number as { value } with its unit shown, and refuses text that is not one', () => {

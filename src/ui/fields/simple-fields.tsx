@@ -52,7 +52,7 @@ export function FieldIssues({
 }
 
 /** The label with a mark when the field is required. */
-function labelOf(field: { readonly label: string; readonly required: boolean }): string {
+export function labelOf(field: { readonly label: string; readonly required: boolean }): string {
   return field.required ? `${field.label} *` : field.label;
 }
 
@@ -61,7 +61,10 @@ function storedText(text: string): string | undefined {
   return text.trim() === '' ? undefined : text;
 }
 
-/** A single-line text field. */
+/**
+ * A single-line text field. An empty one starts with its `prefill`, which is never stored by
+ * itself.
+ */
 export function TextFieldView({
   field,
   value,
@@ -69,9 +72,11 @@ export function TextFieldView({
   warnings,
   onChange,
   readOnly,
+  prefill = '',
 }: FieldProps<TextField>) {
-  const typed = useTypedText(typeof value === 'string' ? value : '', (text) => {
-    onChange(storedText(text));
+  const stored = typeof value === 'string' && value !== '' ? value : prefill;
+  const typed = useTypedText(stored, (text) => {
+    onChange(text.trim() === prefill.trim() ? undefined : storedText(text));
   });
   return (
     <>

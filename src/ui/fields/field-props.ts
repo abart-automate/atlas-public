@@ -29,4 +29,17 @@ export interface FieldProps<F extends FieldDefinition = FieldDefinition> {
   readonly data?: Readonly<Record<string, unknown>>;
   /** What a derived field shows (worked out by the form). */
   readonly derived?: string;
+  /**
+   * Starting text for an empty text field, such as an Ethernet port's IP prefix (`192.168.1.`).
+   * It is never stored by itself: text that is only the prefill clears the field (DECISIONS › IP
+   * prefill).
+   */
+  readonly prefill?: string;
+  /**
+   * For a group: the props of its field `field` at `path` (such as `nameplate.voltage`), built by
+   * the form the same way as for a top-level field, so each nested change is one change at its own
+   * path (the repository edits fields, never whole groups). Without it, a group shows its fields
+   * from its own value and reports each change as a new group value, with no issues per field.
+   */
+  readonly nested?: (field: FieldDefinition, path: string) => FieldProps;
 }
