@@ -1,8 +1,9 @@
 /**
  * A class's list (Phase 5 C1; DECISIONS › Lists): its records from the summaries in natural A–Z
  * order, read a page at a time as the list scrolls, each as a summary card (DECISIONS › List
- * cards; `list-card.tsx`). Tapping a row opens the record; "+" starts a new one. A class tab shows it as its
- * root; More opens it as a drill-in.
+ * cards; `list-card.tsx`), narrowed by the filter chips above them (DECISIONS › List filters;
+ * `filter-bar.tsx`). Tapping a card opens the record; "+" starts a new one. A class tab shows it as
+ * its root; More opens it as a drill-in.
  *
  * @packageDocumentation
  */
@@ -15,7 +16,7 @@ import {
   IonInfiniteScrollContent,
 } from '@ionic/react';
 import { add } from 'ionicons/icons';
-import type { ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { CLASSES, NAVIGATION } from '../../domain/index.ts';
 import { useApp } from '../app-context.tsx';
@@ -23,6 +24,8 @@ import { useCurrentTab } from '../current-tab.tsx';
 import { PlaceholderPage } from '../placeholder-page.tsx';
 import { ProjectButton, useProject } from '../projects/project-context.tsx';
 import { newRecordPath, recordPath, tabPath } from '../routes.ts';
+import { useLoad } from '../use-load.ts';
+import { FilterBar, type ChosenFilters } from './filter-bar.tsx';
 import { ListCardItem } from './list-card.tsx';
 import { useSummaryPages } from './use-summary-pages.ts';
 
@@ -47,7 +50,15 @@ export function ClassListPage({ classId: given, root = false }: ClassListPagePro
   const tab = useCurrentTab();
   const params = useParams();
   const classId = given ?? params['classId'] ?? '';
-  const pages = useSummaryPages(repository, project.id, classId);
+  const [chosen, setChosen] = useState<ChosenFilters>({});
+  const filters = useMemo(() => Object.values(chosen).map((c) => c.filter), [chosen]);
+  const pages = useSummaryPages(repository, project.id, classId, filters);
+  const readDefinition = useCallback(
+    async () => (await repository.settings.effectiveDefinition(classId)).definition,
+    [repository, classId],
+  );
+  const effective = useLoad(readDefinition);
+  const definition = effective.state === 'ready' ? effective.value : CLASSES.get(classId);
   const { plural, one } = listNames(classId);
   const newOne = newRecordPath(project.id, tab, classId);
   const start: ReactNode = root ? (
@@ -75,7 +86,13 @@ export function ClassListPage({ classId: given, root = false }: ClassListPagePro
           className="ion-padding"
         >{`Could not read the list: ${String(pages.error)}`}</p>
       )}
-      {pages.state === 'ready' && pages.rows.length === 0 && (
+      {definition !== undefined && (filters.length > 0 || pages.rows.length > 0) && (
+        <FilterBar definition={definition} chosen={chosen} onChange={setChosen} />
+      )}
+      {pages.state === 'ready' && pages.rows.length === 0 && filters.length > 0 && (
+        <p className="ion-padding">{`No ${plural} match these filters.`}</p>
+      )}
+      {pages.state === 'ready' && pages.rows.length === 0 && filters.length === 0 && (
         <div className="ion-padding">
           <p>{`No ${plural} yet.`}</p>
           <IonButton expand="block" routerLink={newOne}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLASSES } from './class-registry.ts';
-import { DEFAULT_CARD_COLOUR, LIST_CARDS, listCard } from './list-cards.ts';
+import { DEFAULT_CARD_COLOUR, filterField, LIST_CARDS, listCard } from './list-cards.ts';
 import { NAVIGATION } from './navigation.ts';
 
 describe('list cards', () => {
@@ -35,6 +35,22 @@ describe('list cards', () => {
       countsFrom: 'links',
       contentsBar: false,
       linked: [],
+      filters: [],
     });
+  });
+
+  it('filter only by classes the class links to', () => {
+    const ids = CLASSES.all.map((c) => c.id);
+    for (const card of LIST_CARDS) {
+      for (const id of card.filters) expect(ids, card.classId).toContain(id);
+    }
+  });
+
+  it('cascade a filter through the class’s reference field and its dependsOn', () => {
+    const device = CLASSES.get('device');
+    if (device === undefined) throw new Error('no device');
+    expect(filterField(device, 'power')).toEqual({ target: 'power', dependsOn: 'area' });
+    expect(filterField(device, 'area')).toEqual({ target: 'area' });
+    expect(filterField(device, 'network')).toEqual({ target: 'network' });
   });
 });

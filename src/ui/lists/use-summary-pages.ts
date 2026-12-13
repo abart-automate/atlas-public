@@ -8,6 +8,7 @@
 import { useIonViewWillEnter } from '@ionic/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CardFacts } from '../../persistence/card-facts.ts';
+import type { ListFilter } from '../../persistence/list-filters.ts';
 import type { SummaryRow } from '../../persistence/database.ts';
 import type { RecordRepository } from '../../persistence/record-repository.ts';
 
@@ -32,6 +33,8 @@ interface PageRead {
   readonly done: boolean;
 }
 
+const NO_FILTERS: readonly ListFilter[] = [];
+
 const EMPTY: SummaryPages = { state: 'loading', rows: [], facts: new Map(), done: false };
 
 /** Reads up to `limit` rows after `after`, with their card facts. */
@@ -52,19 +55,21 @@ async function readPage(
 /**
  * The summaries of `classId` in `projectId`, a page at a time: `more` reads the next page (call
  * it as the list nears its end). Each time the page comes back into view the rows shown so far are
- * read again in one query, so an edit elsewhere shows without losing the place. A result that
- * arrives after a newer read started is dropped.
+ * read again in one query, so an edit elsewhere shows without losing the place. With `filters`
+ * (pass a stable array) the matching rows are read whole instead (DECISIONS › List filters). A
+ * result that arrives after a newer read started is dropped.
  */
 export function useSummaryPages(
   repository: RecordRepository,
   projectId: string,
   classId: string,
+  filters: readonly ListFilter[] = NO_FILTERS,
 ): SummaryPages & { readonly more: () => Promise<void> } {
   const [pages, setPages] = useState<SummaryPages & { readonly key: string }>({
     ...EMPTY,
     key: '',
   });
-  const key = `${projectId}\u0000${classId}`;
+  const key = `${projectId}\u0000${classId}\u0000${JSON.stringify(filters)}`;
   const shown = pages.key === key ? pages : { ...EMPTY, key };
   const current = useRef(shown);
   const ticket = useRef(0);
@@ -93,11 +98,15 @@ export function useSummaryPages(
   const refresh = useCallback(
     () =>
       run(async (now) => {
+        if (filters.length > 0) {
+          const rows = await repository.filteredSummaries(projectId, classId, filters);
+          return { state: 'ready', rows, facts: await repository.cardFacts(rows), done: true };
+        }
         const limit = Math.max(SUMMARY_PAGE_SIZE, now.rows.length);
         const read = await readPage(repository, projectId, classId, limit);
         return { state: 'ready', ...read };
       }),
-    [run, repository, projectId, classId],
+    [run, repository, projectId, classId, filters],
   );
 
   const more = useCallback(async () => {

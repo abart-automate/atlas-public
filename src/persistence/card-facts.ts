@@ -34,21 +34,18 @@ async function summariesById(
 }
 
 /**
- * For each record of `rows` whose card counts what links to it: the records linking to it by
- * class, a child counted as its parent, each record once.
+ * The live records linking to each of `targetIds`, a child (a Card) counted as its parent (its
+ * Controller), each once: target ID → linking record's summary by ID. A record linking to itself
+ * is left out.
  */
-async function linkCounts(
+export async function linkingRecords(
   db: AtlasDatabase,
-  rows: readonly SummaryRow[],
-): Promise<Map<string, Map<string, number>>> {
-  const targets = rows.filter((row) => {
-    const card = listCard(row.classId);
-    return card.countsFrom === 'links' && card.counts.length > 0;
-  });
-  if (targets.length === 0) return new Map();
+  targetIds: readonly string[],
+): Promise<Map<string, Map<string, SummaryRow>>> {
+  if (targetIds.length === 0) return new Map();
   const links = await db.links
     .where('toRecordId')
-    .anyOf(targets.map((row) => row.id))
+    .anyOf([...targetIds])
     .toArray();
   const from = await summariesById(
     db,
@@ -58,18 +55,39 @@ async function linkCounts(
     db,
     [...from.values()].flatMap((row) => (row.parentId === undefined ? [] : [row.parentId])),
   );
-  const counted = new Map<string, Set<string>>();
+  const result = new Map<string, Map<string, SummaryRow>>();
   for (const link of links) {
     const source = from.get(link.fromRecordId);
     const record = source?.parentId === undefined ? source : parents.get(source.parentId);
     if (record === undefined || record.id === link.toRecordId) continue;
-    const key = `${link.toRecordId}\u0000${record.classId}`;
-    counted.set(key, (counted.get(key) ?? new Set()).add(record.id));
+    result.set(
+      link.toRecordId,
+      (result.get(link.toRecordId) ?? new Map<string, SummaryRow>()).set(record.id, record),
+    );
   }
+  return result;
+}
+
+/** For each record of `rows` whose card counts what links to it: those records by class. */
+async function linkCounts(
+  db: AtlasDatabase,
+  rows: readonly SummaryRow[],
+): Promise<Map<string, Map<string, number>>> {
+  const targets = rows.filter((row) => {
+    const card = listCard(row.classId);
+    return card.countsFrom === 'links' && card.counts.length > 0;
+  });
+  const linking = await linkingRecords(
+    db,
+    targets.map((row) => row.id),
+  );
   const result = new Map<string, Map<string, number>>();
-  for (const [key, ids] of counted) {
-    const [toId = '', classId = ''] = key.split('\u0000');
-    result.set(toId, (result.get(toId) ?? new Map<string, number>()).set(classId, ids.size));
+  for (const [toId, records] of linking) {
+    const byClass = new Map<string, number>();
+    for (const record of records.values()) {
+      byClass.set(record.classId, (byClass.get(record.classId) ?? 0) + 1);
+    }
+    result.set(toId, byClass);
   }
   return result;
 }

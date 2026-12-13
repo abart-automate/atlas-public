@@ -10,11 +10,12 @@
  *
  * @packageDocumentation
  */
-import { useIonAlert, type AlertButton, type AlertInput, type AlertOptions } from '@ionic/react';
+import { useIonAlert, type AlertInput } from '@ionic/react';
 import { useCallback } from 'react';
 import { CLASSES, findField } from '../../domain/index.ts';
 import type { Reference } from '../../persistence/links.ts';
 import { useApp } from '../app-context.tsx';
+import { ask, CANCEL } from '../ask.ts';
 import { useProject } from '../projects/project-context.tsx';
 
 /** What a record shows as when it has no name. */
@@ -33,39 +34,6 @@ export interface RecordToDelete {
   readonly classId: string;
   readonly name: string;
 }
-
-type Present = ReturnType<typeof useIonAlert>[0];
-
-/**
- * Shows an alert whose buttons each answer with their `role`, and resolves with the answer and
- * the chosen radio value; a dismissal without a choice answers `undefined`.
- */
-function ask(
-  present: Present,
-  options: Omit<AlertOptions, 'buttons'> & {
-    readonly buttons: readonly { readonly text: string; readonly role: string }[];
-  },
-): Promise<{ readonly role: string; readonly value: unknown } | undefined> {
-  return new Promise((resolve) => {
-    const buttons: AlertButton[] = options.buttons.map(({ text, role }) => ({
-      text,
-      role,
-      handler: (value: unknown) => {
-        resolve(role === 'cancel' ? undefined : { role, value });
-      },
-    }));
-    void present({
-      ...options,
-      buttons,
-      onDidDismiss: () => {
-        resolve(undefined);
-      },
-    });
-  });
-}
-
-/** The cancel button of every question. */
-const CANCEL = { text: 'Cancel', role: 'cancel' } as const;
 
 /**
  * A function that deletes a record through the delete rules, asking the user as it goes. It

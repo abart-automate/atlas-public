@@ -2,12 +2,15 @@
  * What each class's list card shows by default (DECISIONS › List cards): its colour, the related
  * records it counts, whether it shows a second bar for the records inside it, and the records it
  * links to that it names (a Device's Networks). Every card also shows its thumbnail (or its icon on
- * a tile of its colour), name, Area and Panel, description and completion. A table beside the
+ * a tile of its colour), name, Area and Panel, description and completion; and the classes its
+ * list filters by (DECISIONS › List filters). A table beside the
  * classes, like the navigation table, so class versions and the catalogue are untouched. Choosing
  * what a card shows comes with the Settings page (Phase 6).
  *
  * @packageDocumentation
  */
+import type { ReferenceField } from '../fields/field-definition.ts';
+import type { ClassDefinition } from '../schema/define-class.ts';
 import { deviceClass, controllerClass } from './device-classes.ts';
 import { networkSwitchClass, powerClass, safetyCircuitClass } from './equipment-classes.ts';
 import { areaClass, networkClass, panelClass } from './site-classes.ts';
@@ -31,6 +34,11 @@ export interface ListCard {
   readonly contentsBar: boolean;
   /** Classes of the records it, or its children, link to, named on a line of their own. */
   readonly linked: readonly string[];
+  /**
+   * Classes its list filters by, in order: records linking (or whose children link) to the chosen
+   * record of that class (DECISIONS › List filters).
+   */
+  readonly filters: readonly string[];
 }
 
 /** Colour of a class with no card of its own. */
@@ -47,6 +55,7 @@ export const LIST_CARDS: readonly ListCard[] = [
     countsFrom: 'contents',
     contentsBar: false,
     linked: [],
+    filters: [],
   },
   {
     classId: panelClass.id,
@@ -55,6 +64,7 @@ export const LIST_CARDS: readonly ListCard[] = [
     countsFrom: 'contents',
     contentsBar: true,
     linked: [],
+    filters: [areaClass.id],
   },
   {
     classId: powerClass.id,
@@ -63,6 +73,7 @@ export const LIST_CARDS: readonly ListCard[] = [
     countsFrom: 'links',
     contentsBar: false,
     linked: [],
+    filters: [areaClass.id, safetyCircuitClass.id],
   },
   {
     classId: safetyCircuitClass.id,
@@ -71,6 +82,7 @@ export const LIST_CARDS: readonly ListCard[] = [
     countsFrom: 'links',
     contentsBar: false,
     linked: [],
+    filters: [areaClass.id],
   },
   {
     classId: networkClass.id,
@@ -79,6 +91,7 @@ export const LIST_CARDS: readonly ListCard[] = [
     countsFrom: 'links',
     contentsBar: false,
     linked: [],
+    filters: [areaClass.id],
   },
   {
     classId: deviceClass.id,
@@ -87,6 +100,7 @@ export const LIST_CARDS: readonly ListCard[] = [
     countsFrom: 'links',
     contentsBar: false,
     linked: [networkClass.id],
+    filters: [areaClass.id, powerClass.id, safetyCircuitClass.id, networkClass.id],
   },
   {
     classId: networkSwitchClass.id,
@@ -95,6 +109,7 @@ export const LIST_CARDS: readonly ListCard[] = [
     countsFrom: 'links',
     contentsBar: false,
     linked: [networkClass.id],
+    filters: [areaClass.id, networkClass.id],
   },
   {
     classId: controllerClass.id,
@@ -103,8 +118,26 @@ export const LIST_CARDS: readonly ListCard[] = [
     countsFrom: 'links',
     contentsBar: false,
     linked: [networkClass.id],
+    filters: [areaClass.id, powerClass.id, networkClass.id],
   },
 ];
+
+/**
+ * The field a list of `definition`'s class filters by `targetClassId` through: its top-level
+ * reference field to that class, whose `dependsOn` makes the filter's options cascade (Power by
+ * Area); else just the target, every record of it an option (a Device's Network, through ports).
+ */
+export function filterField(
+  definition: ClassDefinition,
+  targetClassId: string,
+): { readonly target: string; readonly dependsOn?: string } {
+  const field = definition.fields.find(
+    (f): f is ReferenceField => f.type === 'reference' && f.target === targetClassId,
+  );
+  return field?.dependsOn === undefined
+    ? { target: targetClassId }
+    : { target: targetClassId, dependsOn: field.dependsOn };
+}
 
 /** The card of `classId`; a class with none gets a plain one (its colour grey, nothing counted). */
 export function listCard(classId: string): ListCard {
@@ -116,6 +149,7 @@ export function listCard(classId: string): ListCard {
       countsFrom: 'links',
       contentsBar: false,
       linked: [],
+      filters: [],
     }
   );
 }
