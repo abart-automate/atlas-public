@@ -1,11 +1,12 @@
 /**
  * Creating and editing a record (Phase 5 B8): a new record is a draft until Save; a stored one
- * commits each change, with Undo and Redo in the toolbar, and keeps it across a reload.
+ * commits each change, with Undo and Redo in the toolbar, and keeps it across a reload; Delete
+ * (B9) confirms, then leaves the record's screen.
  *
  * @packageDocumentation
  */
 import { expect, test, type Page } from '@playwright/test';
-import { enterProject, visibleTitle } from './app.ts';
+import { enterProject, openAlert, visibleTitle } from './app.ts';
 
 /** The text box labelled `label` on the page on screen. */
 function textBox(page: Page, label: string) {
@@ -45,4 +46,11 @@ test('a new Area is a draft until Save, then commits each change with undo and r
   await page.reload();
   await expect(visibleTitle(page)).toHaveText('Hall A');
   await expect(textBox(page, 'Description')).toHaveValue('North end');
+
+  const alert = await openAlert(page, () => button(page, 'Delete Area').click());
+  await expect(alert).toContainText('Delete “Hall A”?');
+  await alert.getByRole('button', { name: 'Delete' }).click();
+  await expect(page).toHaveURL(new RegExp(`#/p/${id}/hierarchy$`));
+  await expect(visibleTitle(page)).toHaveText('Hierarchy');
+  await expect(page.getByText('Hall A')).toHaveCount(0);
 });

@@ -3,8 +3,8 @@
  * Each is listed from its summary and opens in the current tab. Add starts a draft of the child
  * class that is saved into this field (`repository.saveChild`, one undo step); the draft's screen
  * is the new-record route with the parent in its query. Remove goes through the delete rules
- * (DECISIONS › Delete rules): what links to the child blocks it and is named; otherwise it is
- * deleted after a confirmation, with its own children, and taken off this list in the same step.
+ * (`useDeleteRecord`): links to the child are moved or cleared first; then it is deleted after a
+ * confirmation, with its own children, and taken off this list in the same step.
  *
  * @packageDocumentation
  */
@@ -15,31 +15,20 @@ import {
   IonItemOptions,
   IonItemSliding,
   IonLabel,
-  useIonAlert,
 } from '@ionic/react';
 import { useCallback } from 'react';
-import { CLASSES, findField, type ChildrenField } from '../../domain/index.ts';
+import { CLASSES, type ChildrenField } from '../../domain/index.ts';
 import type { SummaryRow } from '../../persistence/database.ts';
-import type { Reference } from '../../persistence/links.ts';
 import { useApp } from '../app-context.tsx';
 import { useCurrentTab } from '../current-tab.tsx';
 import { SummaryItem } from '../lists/summary-item.tsx';
 import { useProject } from '../projects/project-context.tsx';
+import { useDeleteRecord } from '../records/use-delete-record.ts';
 import { newChildPath, recordPath } from '../routes.ts';
 import { useLoad } from '../use-load.ts';
 import type { FieldProps } from './field-props.ts';
 import { linkedIdsOf } from './reference-field.tsx';
 import { FieldIssues, labelOf } from './simple-fields.tsx';
-
-/** What a record shows as when it has no name. */
-const UNNAMED = 'Unnamed';
-
-/** A link that blocks a delete, as a line: `SW1 › Switch ports`. */
-export function blockerText(reference: Reference): string {
-  const fields = CLASSES.get(reference.classId)?.fields ?? [];
-  const label = findField(fields, reference.fromPath)?.label ?? reference.fromPath;
-  return `${reference.recordName === '' ? UNNAMED : reference.recordName} › ${label}`;
-}
 
 /** Child records owned by this record. */
 export function ChildrenFieldView({
@@ -56,7 +45,7 @@ export function ChildrenFieldView({
   const { repository } = useApp();
   const project = useProject();
   const tab = useCurrentTab();
-  const [alert] = useIonAlert();
+  const deleteRecord = useDeleteRecord();
   const ids = linkedIdsOf(value);
   const idsKey = JSON.stringify(ids);
   const readSummaries = useCallback(
@@ -69,37 +58,10 @@ export function ChildrenFieldView({
   const canAdd = editable && draft !== true && recordId !== undefined;
 
   const remove = async (child: SummaryRow) => {
-    const name = child.name === '' ? UNNAMED : child.name;
-    const preview = await repository.links.deletePreview(child.id);
-    if (preview.blockers.length > 0) {
-      await alert({
-        header: `“${name}” cannot be deleted yet`,
-        message: `Linked from:\n${preview.blockers.map(blockerText).join('\n')}\nRemove those links first.`,
-        buttons: ['OK'],
-      });
-      return;
-    }
-    const others = preview.deleted.length - 1;
-    await alert({
-      header: `Delete “${name}”?`,
-      message:
-        others > 0
-          ? `Its ${String(others)} record${others === 1 ? '' : 's'} inside go with it. Undo brings them back.`
-          : 'Undo brings it back.',
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Delete',
-          role: 'destructive',
-          handler: () => {
-            void repository.delete(child.id, { withChildren: true }).then(() => {
-              children.reload();
-              onStoredChange?.();
-            });
-          },
-        },
-      ],
-    });
+    const deleted = await deleteRecord({ id: child.id, classId: child.classId, name: child.name });
+    if (!deleted) return;
+    children.reload();
+    onStoredChange?.();
   };
 
   const listed = children.state === 'ready' ? children.value : [];

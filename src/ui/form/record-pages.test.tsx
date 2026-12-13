@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ToastOptions } from '@ionic/react';
+import type { AlertOptions, ToastOptions } from '@ionic/react';
 import { arrowRedo, arrowUndo } from 'ionicons/icons';
 import { recordKeys, recordValues } from '../../domain/index.ts';
 import { typeInto } from '../__fixtures__/field-test.tsx';
@@ -11,6 +11,8 @@ import { RecordPage } from './record-page.tsx';
 
 /** The toasts the pages asked for. */
 const toasts: ToastOptions[] = [];
+/** The alerts the pages asked for, so a test can press their buttons. */
+const alerts: AlertOptions[] = [];
 
 vi.mock('@ionic/react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ionic/react')>();
@@ -18,13 +20,24 @@ vi.mock('@ionic/react', async (importOriginal) => {
     toasts.push(typeof options === 'string' ? { message: options } : options);
     return Promise.resolve();
   };
-  return { ...actual, useIonToast: () => [present, () => undefined] };
+  const alert = (options: AlertOptions | string) => {
+    alerts.push(typeof options === 'string' ? { message: options } : options);
+    return Promise.resolve();
+  };
+  return {
+    ...actual,
+    useIonToast: () => [present, () => undefined],
+    useIonAlert: () => [alert, () => Promise.resolve()],
+    // Outside an Ionic router there is no history to go back through.
+    useIonRouter: () => ({ canGoBack: () => false, goBack: () => undefined }),
+  };
 });
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   toasts.length = 0;
+  alerts.length = 0;
 });
 
 const NEW = '/p/:projectId/hierarchy/new/:classId';
@@ -262,4 +275,33 @@ describe('RecordPage', () => {
     openRecord(app, id);
     expect(await screen.findByText(/^This record was deleted/)).toBeTruthy();
   });
+
+  it('deletes the record through the delete rules, then leaves its screen', async () => {
+    const app = await testApp();
+    const id = await app.save('area', { name: 'Hall A' });
+    renderInProject(app.services, `/p/${app.project}/hierarchy/r/${id}`, RECORD, <RecordPage />, [
+      { pattern: '/p/:projectId/hierarchy', page: <p>Tab root</p> },
+    ]);
+    expect(await screen.findByText('Hall A')).toBeTruthy();
+    tap('Delete Area');
+    await waitFor(() => {
+      expect(alerts.at(-1)?.header).toBe('Delete “Hall A”?');
+    });
+    pressAlert('Cancel');
+    expect(await areaNames(app)).toEqual(['Hall A']);
+    tap('Delete Area');
+    await waitFor(() => {
+      expect(alerts).toHaveLength(2);
+    });
+    pressAlert('Delete');
+    expect(await screen.findByText('Tab root')).toBeTruthy();
+    expect(await areaNames(app)).toEqual([]);
+  });
 });
+
+/** Presses the button labelled `text` of the last alert. */
+function pressAlert(text: string) {
+  const button = alerts.at(-1)?.buttons?.find((b) => typeof b !== 'string' && b.text === text);
+  if (button === undefined || typeof button === 'string') throw new Error(`no ${text} button`);
+  void button.handler?.({});
+}

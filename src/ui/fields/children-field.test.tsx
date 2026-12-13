@@ -5,7 +5,6 @@ import type { AlertOptions } from '@ionic/react';
 import type { ChildrenField } from '../../domain/index.ts';
 import { renderInProject, testApp } from '../__fixtures__/test-app.tsx';
 import { CurrentTab } from '../current-tab.tsx';
-import { blockerText } from './children-field.tsx';
 import { FieldView } from './field-view.tsx';
 
 /** The alerts the field asked for, so a test can read them and press their buttons. */
@@ -148,7 +147,7 @@ describe('ChildrenFieldView', () => {
     });
   });
 
-  it('names what blocks a delete, and deletes nothing', async () => {
+  it('names what blocks a delete, and deletes nothing when the user stops', async () => {
     const app = await withRack();
     await app.save('networkSwitch', {
       name: 'SW1',
@@ -158,20 +157,10 @@ describe('ChildrenFieldView', () => {
     await screen.findByText('Slot 10');
     fireEvent.click(document.querySelectorAll('ion-item-option')[1] as Element);
     await waitFor(() => {
-      expect(alerts.at(-1)?.header).toBe('“Slot 10” cannot be deleted yet');
+      expect(alerts.at(-1)?.header).toBe('“Slot 10” is linked from other records');
     });
     expect(alerts.at(-1)?.message).toContain('SW1 › Switch ports');
+    press('Cancel');
     expect((await app.repository.get(app.slot10))?.deleted).toBe(false);
-  });
-
-  it('writes a blocker as record and field label', () => {
-    const reference = {
-      recordId: 'x',
-      classId: 'networkSwitch',
-      recordName: '',
-      fromPath: 'nowhere',
-      blocksDelete: true,
-    } as unknown as Parameters<typeof blockerText>[0];
-    expect(blockerText(reference)).toBe('Unnamed › nowhere');
   });
 });

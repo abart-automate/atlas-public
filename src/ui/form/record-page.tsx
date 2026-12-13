@@ -4,7 +4,8 @@
  * changes are written in the order made. A change with errors is not stored: it stays on screen
  * with its errors until fixed. Undo and Redo in the toolbar step through the project's history
  * (DECISIONS › Undo). On open, `repository.check` gives the warnings that depend on other
- * records, such as a duplicate IP address.
+ * records, such as a duplicate IP address. Delete (B9) goes through the delete rules
+ * (`useDeleteRecord`), then back to where the record was opened from.
  *
  * @packageDocumentation
  */
@@ -17,11 +18,12 @@ import {
   IonIcon,
   IonTitle,
   IonToolbar,
+  useIonRouter,
   useIonToast,
 } from '@ionic/react';
 import { arrowRedo, arrowUndo } from 'ionicons/icons';
 import { useCallback, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   applyFieldChange,
   recordCompletion,
@@ -40,6 +42,7 @@ import type {
 import { useApp } from '../app-context.tsx';
 import { useCurrentTab } from '../current-tab.tsx';
 import { useProject } from '../projects/project-context.tsx';
+import { useDeleteRecord } from '../records/use-delete-record.ts';
 import { tabPath } from '../routes.ts';
 import { useLoad } from '../use-load.ts';
 import { FormBody, readFormSetup, type FormSetup } from './form-body.tsx';
@@ -166,6 +169,9 @@ function RecordForm({ open, reload }: { readonly open: OpenRecord; readonly relo
   const project = useProject();
   const tab = useCurrentTab();
   const [toast] = useIonToast();
+  const router = useIonRouter();
+  const navigate = useNavigate();
+  const deleteRecord = useDeleteRecord();
   const { row, setup, children } = open;
   const { definition, unit } = setup;
   const [shown, setShown] = useState(() => shownFrom(open));
@@ -210,6 +216,18 @@ function RecordForm({ open, reload }: { readonly open: OpenRecord; readonly relo
 
   const completion = recordCompletion(definition, shown.values, {}, (id) => children.get(id));
   const name = recordKeys(shown.values).name;
+
+  const remove = async () => {
+    await queue.current;
+    const deleted = await deleteRecord({ id: row.id, classId: row.classId, name });
+    if (!deleted) {
+      // Links may have been moved or cleared before the user stopped: Undo has a new step.
+      reload();
+      return;
+    }
+    if (router.canGoBack()) router.goBack();
+    else void navigate(tabPath(project.id, tab), { replace: true });
+  };
   return (
     <>
       <IonHeader>
@@ -255,6 +273,11 @@ function RecordForm({ open, reload }: { readonly open: OpenRecord; readonly relo
             onStoredChange: reload,
           }}
         />
+        <div className="ion-padding">
+          <IonButton expand="block" color="danger" fill="outline" onClick={() => void remove()}>
+            {`Delete ${definition.label}`}
+          </IonButton>
+        </div>
       </IonContent>
     </>
   );
