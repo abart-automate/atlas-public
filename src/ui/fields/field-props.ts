@@ -57,6 +57,11 @@ export interface FieldProps<F extends FieldDefinition = FieldDefinition> {
    * the issues of the field itself.
    */
   readonly innerIssues?: InnerIssues;
+  /**
+   * For a group that is a whole form section (a nested group, Custom fields): its heading is left
+   * out, since the section's header already names it.
+   */
+  readonly bare?: boolean;
 }
 
 /** Issues at paths inside a field, from the record's validation. */

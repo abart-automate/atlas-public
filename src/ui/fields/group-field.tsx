@@ -57,9 +57,11 @@ export function GroupFieldView(props: FieldProps<GroupField>) {
 
   return (
     <IonItemGroup {...(depth > 1 ? { style: NESTED_INDENT } : {})}>
-      <IonItemDivider>
-        <IonLabel>{labelOf(field)}</IonLabel>
-      </IonItemDivider>
+      {props.bare === true ? null : (
+        <IonItemDivider>
+          <IonLabel>{labelOf(field)}</IonLabel>
+        </IonItemDivider>
+      )}
       <FieldIssues errors={errors} warnings={warnings} />
       {fields.map((child) => {
         const childPath = fieldPath(path, child.id);
