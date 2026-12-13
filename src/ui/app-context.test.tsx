@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AtlasDatabase } from '../persistence/database.ts';
 import { AppProvider, openApp, openFailureMessage, useApp } from './app-context.tsx';
+import { FirstRunGate } from './first-run.tsx';
 
 afterEach(cleanup);
 
@@ -46,6 +47,40 @@ describe('AppProvider', () => {
     );
     expect((await screen.findByRole('alert')).textContent).toMatch(/newer version/);
     expect(screen.queryByText(/device/)).toBeNull();
+  });
+
+  it('asks for a name until one is stored; the renewed session stamps later saves', async () => {
+    const services = await openApp(freshDatabase());
+    function NameButton() {
+      const { setUserName } = useApp();
+      return (
+        <button
+          onClick={() => {
+            void setUserName('  Ann Tech ');
+          }}
+        >
+          name
+        </button>
+      );
+    }
+    function Stamp() {
+      const { session, repository } = useApp();
+      return <p>{`by ${session.userName} ${String(repository instanceof Object)}`}</p>;
+    }
+    render(
+      <AppProvider open={() => Promise.resolve(services)}>
+        <NameButton />
+        <FirstRunGate>
+          <Stamp />
+        </FirstRunGate>
+      </AppProvider>,
+    );
+    expect((await screen.findAllByText('Welcome')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^by /)).toBeNull();
+    fireEvent.click(screen.getByText('name'));
+    expect(await screen.findByText('by Ann Tech true')).toBeTruthy();
+    const reopened = await openApp(new AtlasDatabase(services.db.name));
+    expect(reopened.session.userName).toBe('Ann Tech');
   });
 
   it('refuses useApp outside the provider', () => {

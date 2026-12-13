@@ -6,11 +6,11 @@
  * @packageDocumentation
  */
 import { IonButton, IonContent, IonHeader, IonTitle, IonToolbar } from '@ionic/react';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CLASSES, MIGRATIONS } from '../domain/index.ts';
 import { AtlasDatabase } from '../persistence/database.ts';
 import { RecordRepository } from '../persistence/record-repository.ts';
-import { loadSession, type Session } from '../persistence/session.ts';
+import { loadSession, saveUserName, type Session } from '../persistence/session.ts';
 
 /** What every screen works with. */
 export interface AppServices {
@@ -19,10 +19,19 @@ export interface AppServices {
   readonly repository: RecordRepository;
 }
 
-const AppContext = createContext<AppServices | undefined>(undefined);
+/** The services, and what changes them. */
+export interface App extends AppServices {
+  /**
+   * Stores the user's name (trimmed; a blank one is refused) and renews the session and the
+   * repository, so later changes are stamped with it.
+   */
+  readonly setUserName: (name: string) => Promise<void>;
+}
+
+const AppContext = createContext<App | undefined>(undefined);
 
 /** The app's services. Only inside {@link AppProvider}. */
-export function useApp(): AppServices {
+export function useApp(): App {
   const services = useContext(AppContext);
   if (services === undefined) throw new Error('useApp is used outside AppProvider');
   return services;
@@ -61,6 +70,18 @@ type Opening =
  */
 export function AppProvider({ open, children }: AppProviderProps) {
   const [opening, setOpening] = useState<Opening>({ state: 'opening' });
+  const app = useMemo((): App | undefined => {
+    if (opening.state !== 'ready') return undefined;
+    const { services } = opening;
+    return {
+      ...services,
+      setUserName: async (name) => {
+        const session = await saveUserName(services.db, services.session, name);
+        const renewed = { ...services, session, repository: repositoryFor(services.db, session) };
+        setOpening({ state: 'ready', services: renewed });
+      },
+    };
+  }, [opening]);
   useEffect(() => {
     let current = true;
     open().then(
@@ -75,9 +96,9 @@ export function AppProvider({ open, children }: AppProviderProps) {
       current = false;
     };
   }, [open]);
-  if (opening.state === 'opening') return null;
   if (opening.state === 'failed') return <OpenFailed error={opening.error} />;
-  return <AppContext.Provider value={opening.services}>{children}</AppContext.Provider>;
+  if (app === undefined) return null;
+  return <AppContext.Provider value={app}>{children}</AppContext.Provider>;
 }
 
 /** What to tell the user when the database cannot be opened, in plain words. */

@@ -25,6 +25,7 @@ import {
 } from 'ionicons/icons';
 import { Navigate, Route, useParams } from 'react-router-dom';
 import { AppProvider, type AppServices } from './app-context.tsx';
+import { FirstRunGate } from './first-run.tsx';
 import { PlaceholderPage } from './placeholder-page.tsx';
 import { FIRST_TAB, projectsPath, TAB_ROUTES, tabPath, type TabId } from './routes.ts';
 import { spikeHref } from './spikes/spike-route.ts';
@@ -62,16 +63,18 @@ export function AppShell({ open }: { readonly open: () => Promise<AppServices> }
   return (
     <IonApp>
       <AppProvider open={open}>
-        <IonReactHashRouter>
-          <IonRouterOutlet>
-            <Route path={projectsPath()} element={<PlaceholderPage title="Projects" />} />
-            <Route path="/p/:projectId/*" element={<ProjectTabs />} />
-            <Route
-              path="*"
-              element={<Navigate to={tabPath(INTERIM_PROJECT, FIRST_TAB)} replace />}
-            />
-          </IonRouterOutlet>
-        </IonReactHashRouter>
+        <FirstRunGate>
+          <IonReactHashRouter>
+            <IonRouterOutlet>
+              <Route path={projectsPath()} element={<PlaceholderPage title="Projects" />} />
+              <Route path="/p/:projectId/*" element={<ProjectTabs />} />
+              <Route
+                path="*"
+                element={<Navigate to={tabPath(INTERIM_PROJECT, FIRST_TAB)} replace />}
+              />
+            </IonRouterOutlet>
+          </IonReactHashRouter>
+        </FirstRunGate>
       </AppProvider>
       <UpdateToast />
     </IonApp>

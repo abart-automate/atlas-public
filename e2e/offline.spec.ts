@@ -5,6 +5,7 @@
  * @packageDocumentation
  */
 import { expect, test } from '@playwright/test';
+import { enterApp } from './app.ts';
 
 test('app shell launches offline after the first visit', async ({
   page,
@@ -17,7 +18,7 @@ test('app shell launches offline after the first visit', async ({
     'Playwright WebKit does not run service workers; iOS offline is checked on a real iPhone.',
   );
 
-  await page.goto('./');
+  await enterApp(page);
   // Wait until the service worker is active, i.e. the app shell is precached. In prompt mode the
   // worker does not claim the page that installed it, so it controls the next load instead.
   const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
