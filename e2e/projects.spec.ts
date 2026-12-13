@@ -8,6 +8,7 @@ import { expect, test } from '@playwright/test';
 import {
   createProject,
   enterApp,
+  enterProject,
   openAlert,
   openProjectList,
   openRoute,
@@ -64,5 +65,19 @@ test('a deleted project leaves the list, and the app no longer opens on it', asy
   await openRoute(page, `./#/p/${id}/devices`);
   await expect(page).toHaveURL(/#\/projects$/);
   await openRoute(page, './');
+  await expect(page).toHaveURL(/#\/projects$/);
+});
+
+test('More lists the classes without a tab, and Projects', async ({ page }) => {
+  await enterProject(page);
+  await page.getByRole('tab', { name: 'More' }).click();
+  const more = page.locator('ion-list').filter({ visible: true });
+  for (const label of ['Areas', 'Power', 'Safety Circuits', 'Network Switches', 'Controllers']) {
+    await expect(more.getByText(label, { exact: true })).toBeVisible();
+  }
+  await more.getByText('Controllers', { exact: true }).click();
+  await expect(visibleTitle(page)).toHaveText('list controller');
+  await page.getByRole('button', { name: 'back' }).filter({ visible: true }).click();
+  await more.getByText('Projects', { exact: true }).click();
   await expect(page).toHaveURL(/#\/projects$/);
 });

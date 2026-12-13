@@ -27,6 +27,7 @@ export * from './classes/equipment-classes.ts';
 export * from './schema/class-registry.ts';
 export * from './classes/device-classes.ts';
 export * from './classes/class-registry.ts';
+export * from './classes/navigation.ts';
 export * from './validation/validate-record.ts';
 export * from './completion/completion.ts';
 export * from './relationships/record-links.ts';

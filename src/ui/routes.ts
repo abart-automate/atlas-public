@@ -15,14 +15,17 @@
  * @packageDocumentation
  */
 
-/** The tab bar's tabs, in display order (DECISIONS › Navigation). */
-export const TAB_IDS = ['hierarchy', 'panels', 'devices', 'networks', 'more'] as const;
-
-/** One tab of the tab bar. */
-export type TabId = (typeof TAB_IDS)[number];
+/**
+ * A tab of the tab bar, by its URL segment: Hierarchy, a class tab (its segment from the domain's
+ * navigation table) or More. See `navigation.ts`.
+ */
+export type TabId = string;
 
 /** The tab a project opens on. */
 export const FIRST_TAB: TabId = 'hierarchy';
+
+/** The More tab. */
+export const MORE_TAB: TabId = 'more';
 
 /** Route patterns under a project, relative to `/p/:projectId/` (for the tabs' outlet). */
 export const TAB_ROUTES = {
@@ -68,9 +71,4 @@ export function newRecordPath(projectId: string, tab: TabId, classId: string): s
 /** The media viewer on `itemId`, opened from `tab`. */
 export function mediaPath(projectId: string, tab: TabId, itemId: string): string {
   return `${tabPath(projectId, tab)}/media/${part(itemId)}`;
-}
-
-/** Whether `value` names a tab. */
-export function isTabId(value: string | undefined): value is TabId {
-  return (TAB_IDS as readonly (string | undefined)[]).includes(value);
 }

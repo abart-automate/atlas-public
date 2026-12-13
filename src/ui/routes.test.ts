@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isTabId,
   listPath,
   mediaPath,
   newRecordPath,
@@ -8,7 +7,6 @@ import {
   projectsPath,
   recordPath,
   tabPath,
-  TAB_IDS,
 } from './routes.ts';
 
 describe('routes', () => {
@@ -24,12 +22,5 @@ describe('routes', () => {
 
   it('encodes IDs, so any ID stays one path segment', () => {
     expect(recordPath('a/b', 'devices', 'x y#?')).toBe('/p/a%2Fb/devices/r/x%20y%23%3F');
-  });
-
-  it('knows the tabs in order', () => {
-    expect(TAB_IDS).toEqual(['hierarchy', 'panels', 'devices', 'networks', 'more']);
-    expect(isTabId('devices')).toBe(true);
-    expect(isTabId('records')).toBe(false);
-    expect(isTabId(undefined)).toBe(false);
   });
 });

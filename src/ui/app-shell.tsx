@@ -5,9 +5,7 @@ import {
   IonContent,
   IonHeader,
   IonIcon,
-  IonItem,
   IonLabel,
-  IonList,
   IonRouterOutlet,
   IonTabBar,
   IonTabButton,
@@ -16,13 +14,6 @@ import {
   IonToolbar,
 } from '@ionic/react';
 import { IonReactHashRouter } from '@ionic/react-router';
-import {
-  ellipsisHorizontal,
-  gitNetworkOutline,
-  gridOutline,
-  hardwareChipOutline,
-  layersOutline,
-} from 'ionicons/icons';
 import { Route, useParams } from 'react-router-dom';
 import { AppProvider, type AppServices } from './app-context.tsx';
 import { FirstRunGate } from './first-run.tsx';
@@ -30,26 +21,10 @@ import { PlaceholderPage } from './placeholder-page.tsx';
 import { Redirect } from './redirect.tsx';
 import { ProjectButton, ProjectGate, StartRedirect } from './projects/project-context.tsx';
 import { ProjectsPage } from './projects/projects-page.tsx';
-import { FIRST_TAB, projectsPath, TAB_ROUTES, tabPath, type TabId } from './routes.ts';
-import { spikeHref } from './spikes/spike-route.ts';
+import { MorePage } from './more-page.tsx';
+import { APP_TABS } from './navigation.ts';
+import { FIRST_TAB, MORE_TAB, projectsPath, TAB_ROUTES, tabPath } from './routes.ts';
 import { UpdateToast } from './update-toast.tsx';
-
-/** One tab in the bottom tab bar. */
-interface TabDefinition {
-  readonly id: TabId;
-  readonly label: string;
-  /** Ionicons SVG data URL. */
-  readonly icon: string;
-}
-
-/** The tab bar, in display order. */
-const TABS: readonly TabDefinition[] = [
-  { id: 'hierarchy', label: 'Hierarchy', icon: layersOutline },
-  { id: 'panels', label: 'Panels', icon: gridOutline },
-  { id: 'devices', label: 'Devices', icon: hardwareChipOutline },
-  { id: 'networks', label: 'Networks', icon: gitNetworkOutline },
-  { id: 'more', label: 'More', icon: ellipsisHorizontal },
-];
 
 /**
  * The app shell: the hash router, the project list, and a project's tabs. Every screen of a
@@ -88,14 +63,16 @@ function ProjectTabs() {
   return (
     <IonTabs>
       <IonRouterOutlet>
-        {TABS.flatMap((tab) => [
+        {APP_TABS.flatMap((tab) => [
           <Route
             key={tab.id}
             path={tab.id}
             element={
-              <PlaceholderPage title={tab.label} start={<ProjectButton />}>
-                {tab.id === 'more' && <DeviceChecksLink />}
-              </PlaceholderPage>
+              tab.id === MORE_TAB ? (
+                <MorePage />
+              ) : (
+                <PlaceholderPage title={tab.label} start={<ProjectButton />} />
+              )
             }
           />,
           ...Object.entries(TAB_ROUTES)
@@ -111,7 +88,7 @@ function ProjectTabs() {
         <Route index element={<Redirect to={tabPath(projectId, FIRST_TAB)} />} />
       </IonRouterOutlet>
       <IonTabBar slot="bottom">
-        {TABS.map((tab) => (
+        {APP_TABS.map((tab) => (
           <IonTabButton key={tab.id} tab={tab.id} href={tabPath(projectId, tab.id)}>
             <IonIcon icon={tab.icon} aria-hidden="true" />
             <IonLabel>{tab.label}</IonLabel>
@@ -138,19 +115,5 @@ function DrillInPlaceholder({ kind, back }: { readonly kind: string; readonly ba
       </IonHeader>
       <IonContent />
     </div>
-  );
-}
-
-/** The More page's entry to the device checks, for testing on phones. */
-function DeviceChecksLink() {
-  return (
-    <IonList inset>
-      <IonItem href={spikeHref()} detail>
-        <IonLabel>
-          <h2>Device checks</h2>
-          <p>Test pages for phones: camera, media, storage</p>
-        </IonLabel>
-      </IonItem>
-    </IonList>
   );
 }
