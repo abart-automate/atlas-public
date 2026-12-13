@@ -35,15 +35,19 @@ describe('readMeasure', () => {
     });
   });
 
-  it('names the axes still missing, and refuses text and negatives', () => {
-    expect(readMeasure(DIMENSION_AXES, { h: '72' })).toEqual({
-      ok: false,
-      problems: ['Not saved until Width is entered'],
+  it('saves required axes left blank as 0 once any axis is entered', () => {
+    expect(readMeasure(DIMENSION_AXES, { h: '72' })).toEqual({ ok: true, value: { h: 72, w: 0 } });
+    expect(readMeasure(DIMENSION_AXES, { d: '12' })).toEqual({
+      ok: true,
+      value: { h: 0, w: 0, d: 12 },
     });
     expect(readMeasure(CLEARANCE_AXES, { top: '6', left: '4' })).toEqual({
-      ok: false,
-      problems: ['Not saved until Bottom, Right, Front and Back are entered'],
+      ok: true,
+      value: { top: 6, bottom: 0, left: 4, right: 0, front: 0, back: 0 },
     });
+  });
+
+  it('refuses text and negatives', () => {
     expect(readMeasure(DIMENSION_AXES, { h: 'tall', w: '-1', d: '' })).toEqual({
       ok: false,
       problems: ['Height: not a number', 'Width: cannot be below 0'],
@@ -74,23 +78,31 @@ describe('dimensions and clearance fields', () => {
     expect(container.textContent).toContain('in');
   });
 
-  it('keeps a partial entry on screen with a note, then commits the whole value', () => {
+  it('saves as soon as one axis is entered, with blank required axes as 0', () => {
     const { container, onChange } = show(size);
+    const placeholders = [...container.querySelectorAll('ion-input')].map(
+      (input) => (input as unknown as { placeholder?: string }).placeholder,
+    );
+    expect(placeholders).toEqual(['0', '0', undefined]);
     typeInto(container, 0, '72');
-    expect(onChange).not.toHaveBeenCalled();
-    expect(container.textContent).toContain('Not saved until Width is entered');
-    expect(inputValue(container, 0)).toBe('72');
+    expect(onChange).toHaveBeenLastCalledWith({ h: 72, w: 0 });
     typeInto(container, 1, '36');
     expect(onChange).toHaveBeenLastCalledWith({ h: 72, w: 36 });
-    expect(container.textContent).not.toContain('Not saved');
     typeInto(container, 2, '12');
     expect(onChange).toHaveBeenLastCalledWith({ h: 72, w: 36, d: 12 });
+  });
+
+  it('does not save text that is not a number, and says why', () => {
+    const { container, onChange } = show(size);
+    typeInto(container, 0, '7x');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('Height: not a number');
   });
 
   it('clears the field when every axis is emptied', () => {
     const { container, onChange } = show(size, { value: { h: 1, w: 2 } });
     typeInto(container, 0, '');
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenLastCalledWith({ h: 0, w: 2 });
     typeInto(container, 1, '');
     expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
@@ -106,20 +118,15 @@ describe('dimensions and clearance fields', () => {
     expect(onChange).toHaveBeenCalledWith({ h: 1, w: 3 });
   });
 
-  it('needs all six clearance sides before it stores them', () => {
+  it('saves clearance from the first side entered, the others as 0', () => {
     const { container, onChange } = show(clearance);
     expect(container.querySelectorAll('ion-input')).toHaveLength(6);
-    ['6', '6', '4', '4', '36'].forEach((text, index) => {
-      typeInto(container, index, text);
-    });
-    expect(onChange).not.toHaveBeenCalled();
-    expect(container.textContent).toContain('Not saved until Back is entered');
-    typeInto(container, 5, '0');
+    typeInto(container, 4, '36');
     expect(onChange).toHaveBeenLastCalledWith({
-      top: 6,
-      bottom: 6,
-      left: 4,
-      right: 4,
+      top: 0,
+      bottom: 0,
+      left: 0,
+      right: 0,
       front: 36,
       back: 0,
     });

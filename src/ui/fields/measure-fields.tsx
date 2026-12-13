@@ -3,8 +3,9 @@
  * B3): one input per axis, in the project's length unit. Both are one shared component over a list
  * of axes, so the rules for typing, committing and partial entry live in one place.
  *
- * A stored value must hold every axis the type requires (DATA_MODEL › Field types), so a partial
- * entry stays on screen, with a note, until it is complete; clearing every axis clears the field.
+ * A stored value must hold every axis the type requires (DATA_MODEL › Field types), so once any
+ * axis is entered the required axes left blank are saved as 0, and nothing typed is lost
+ * (DECISIONS › Measure defaults). Clearing every axis clears the field.
  *
  * @packageDocumentation
  */
@@ -35,6 +36,9 @@ export const CLEARANCE_AXES: readonly MeasureAxis[] = CLEARANCE_SIDES.map((side)
   label: side.charAt(0).toUpperCase() + side.slice(1),
 }));
 
+/** What a required axis left blank is saved as, once another axis is entered. */
+const BLANK_AXIS = 0;
+
 /** The text typed for each axis, keyed by axis key. */
 export type AxisTexts = Readonly<Record<string, string>>;
 
@@ -45,30 +49,22 @@ export type MeasureReading =
 
 /**
  * Reads `texts` for `axes`: every axis blank clears the field; otherwise each entered axis must be
- * a number of 0 or more, and every axis that is not optional must be entered.
+ * a number of 0 or more, and each axis that is not optional and left blank is 0.
  */
 export function readMeasure(axes: readonly MeasureAxis[], texts: AxisTexts): MeasureReading {
   const problems: string[] = [];
-  const missing: string[] = [];
   const value: Record<string, number> = {};
   for (const axis of axes) {
     const parsed = parseNumber(texts[axis.key] ?? '');
     if (parsed === null) problems.push(`${axis.label}: not a number`);
     else if (parsed === undefined) {
-      if (axis.optional !== true) missing.push(axis.label);
+      if (axis.optional !== true) value[axis.key] = BLANK_AXIS;
     } else if (parsed < 0) problems.push(`${axis.label}: cannot be below 0`);
     else value[axis.key] = parsed;
   }
-  if (problems.length === 0 && Object.keys(value).length === 0)
-    return { ok: true, value: undefined };
-  if (missing.length > 0) problems.push(`Not saved until ${listOf(missing)} entered`);
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, value };
-}
-
-/** `['Top', 'Left']` → `Top and Left are`; one item → `Top is`. */
-function listOf(labels: readonly string[]): string {
-  if (labels.length === 1) return `${labels[0] ?? ''} is`;
-  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1] ?? ''} are`;
+  if (problems.length > 0) return { ok: false, problems };
+  const entered = axes.some((axis) => parseNumber(texts[axis.key] ?? '') !== undefined);
+  return { ok: true, value: entered ? value : undefined };
 }
 
 /** The stored value's axes as text; anything that is not a number shows blank. */
@@ -129,6 +125,7 @@ function MeasureSetView({
             value={texts[axis.key] ?? ''}
             readonly={readOnly ?? false}
             inputmode="decimal"
+            {...(axis.optional === true ? {} : { placeholder: String(BLANK_AXIS) })}
             onIonInput={(event) => {
               typed.type(JSON.stringify({ ...texts, [axis.key]: event.detail.value ?? '' }));
             }}
