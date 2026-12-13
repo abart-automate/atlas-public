@@ -19,6 +19,17 @@ import {
 } from '../domain/index.ts';
 import type { RecordRow, SummaryRow } from './database.ts';
 
+/** The most characters of a description a summary keeps: enough for a card's two lines. */
+export const SUMMARY_DESCRIPTION_LENGTH = 200;
+
+/** `description` cut to {@link SUMMARY_DESCRIPTION_LENGTH} characters, with an ellipsis when cut. */
+export function summaryDescription(description: string): string {
+  const flat = description.trim();
+  return flat.length <= SUMMARY_DESCRIPTION_LENGTH
+    ? flat
+    : `${flat.slice(0, SUMMARY_DESCRIPTION_LENGTH - 1).trimEnd()}…`;
+}
+
 /** What a class's summaries are built from: its effective definition and its list columns. */
 export interface SummaryShape {
   readonly definition: ClassDefinition;
@@ -44,7 +55,7 @@ export interface SummaryFamily {
 /**
  * The summary of `record`. Completion is its required items against the effective definition,
  * plus its children's (a Controller includes its Cards, DECISIONS › Card completion). A child sits
- * where its parent does. Columns with no value are left out. The thumbnail is the first image's
+ * where its parent does. The description is cut short for the list card. Columns with no value are left out. The thumbnail is the first image's
  * (see `summaryThumbnail`).
  */
 export function summaryRow(
@@ -53,7 +64,7 @@ export function summaryRow(
   { parent, childCompletion, mediaOf = () => undefined }: SummaryFamily = {},
 ): SummaryRow {
   const values = recordValues(record);
-  const { name, ...own } = recordKeys(values);
+  const { name, description, ...own } = recordKeys(values);
   const { done, total } = recordCompletion(definition, values, {}, childCompletion);
   const { areaId, panelId } = parent ?? own;
   const thumbKey = summaryThumbnail(definition.fields, values, mediaOf);
@@ -63,6 +74,7 @@ export function summaryRow(
     classId: record.classId,
     name,
     sortKey: naturalSortKey(name),
+    ...(description === undefined ? {} : { description: summaryDescription(description) }),
     ...(areaId === undefined ? {} : { areaId }),
     ...(panelId === undefined ? {} : { panelId }),
     ...(parent === undefined ? {} : { parentId: parent.id }),

@@ -17,10 +17,20 @@ describe('recordKeys', () => {
     expect(recordKeys({})).toEqual({ name: '' });
     expect(recordKeys({ name: 3, area: [], panel: 'p1' })).toEqual({ name: '' });
     expect(recordKeys({ area: [7] })).toEqual({ name: '' });
+    expect(recordKeys({ description: '  ' })).toEqual({ name: '' });
+    expect(recordKeys({ description: 7 })).toEqual({ name: '' });
+  });
+
+  it('reads the description when it is not blank', () => {
+    expect(recordKeys({ name: 'A', description: 'North end' })).toEqual({
+      name: 'A',
+      description: 'North end',
+    });
   });
 
   it('names fields of the identity and placement groups', () => {
     expect(identity.fields.map((f) => f.id)).toContain(RECORD_KEY_FIELDS.name);
+    expect(identity.fields.map((f) => f.id)).toContain(RECORD_KEY_FIELDS.description);
     const placementIds = placement.fields.map((f) => f.id);
     expect(placementIds).toContain(RECORD_KEY_FIELDS.area);
     expect(placementIds).toContain(RECORD_KEY_FIELDS.panel);

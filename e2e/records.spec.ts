@@ -74,7 +74,7 @@ test('a class list starts empty, creates from "+", and lists the new record', as
 
   await page.getByRole('button', { name: 'back' }).filter({ visible: true }).click();
   await expect(visibleTitle(page)).toHaveText('Areas');
-  const row = page.locator('ion-item').filter({ visible: true, hasText: 'Hall B' });
+  const row = page.locator('ion-card').filter({ visible: true, hasText: 'Hall B' });
   await expect(row).toBeVisible();
   await row.click();
   await expect(visibleTitle(page)).toHaveText('Hall B');

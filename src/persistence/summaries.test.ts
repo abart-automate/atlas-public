@@ -8,7 +8,7 @@ import {
 import { testDatabase, testSession } from './__fixtures__/test-database.ts';
 import type { AtlasDatabase, SummaryRow } from './database.ts';
 import { RecordRepository } from './record-repository.ts';
-import { summaryRow } from './summaries.ts';
+import { SUMMARY_DESCRIPTION_LENGTH, summaryDescription, summaryRow } from './summaries.ts';
 
 const text = (id: string, required = false) =>
   ({ id, type: 'text', label: id, required, hidden: false }) as const;
@@ -77,7 +77,25 @@ async function savedPump(
   return draft.id;
 }
 
+describe('summaryDescription', () => {
+  it('trims, and cuts a long description with an ellipsis', () => {
+    expect(summaryDescription('  North end ')).toBe('North end');
+    const exact = 'a'.repeat(SUMMARY_DESCRIPTION_LENGTH);
+    expect(summaryDescription(exact)).toBe(exact);
+    const cut = summaryDescription(`${'a'.repeat(SUMMARY_DESCRIPTION_LENGTH - 2)} b c`);
+    expect(cut).toHaveLength(SUMMARY_DESCRIPTION_LENGTH - 1);
+    expect(cut.endsWith('a…')).toBe(true);
+  });
+});
+
 describe('summaryRow', () => {
+  it('keeps the start of a description that is not blank', () => {
+    const data = { name: 'P-1', description: ' Feed pump ' };
+    const shape = { definition: pump, columns: [] };
+    expect(summaryRow(stored({ data }), shape).description).toBe('Feed pump');
+    expect(summaryRow(stored(), shape)).not.toHaveProperty('description');
+  });
+
   it('holds the keys, the completion and the chosen columns that have a value', () => {
     expect(summaryRow(stored(), { definition: pump, columns: ['maker', 'notes'] })).toEqual({
       id: 'r1',

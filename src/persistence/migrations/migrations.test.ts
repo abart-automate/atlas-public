@@ -7,6 +7,7 @@ import {
   validateRecord,
   type ClassDefinition,
   type MigrationRegistry,
+  type RecordEnvelope,
 } from '../../domain/index.ts';
 import { testSession } from '../__fixtures__/test-database.ts';
 import {
@@ -16,6 +17,7 @@ import {
   type DatabaseSchema,
 } from '../database.ts';
 import { RecordRepository } from '../record-repository.ts';
+import { summaryDescription } from '../summaries.ts';
 import {
   CLASS_FIXTURES,
   DATABASE_FIXTURES,
@@ -87,6 +89,34 @@ describe('database fixtures', () => {
       expect(versions).toContain(version);
       expect(version).toBeGreaterThan(1);
     }
+  });
+
+  it('v4 summaries get their record’s description at v5', async () => {
+    const v4 = DATABASE_FIXTURES.find((f) => f.version === 4);
+    if (v4 === undefined) throw new Error('No v4 fixture');
+    const records = (v4.stores['records'] ?? []) as RecordEnvelope[];
+    const [described, other] = records.filter((r) => !r.deleted && r.classId !== 'project');
+    if (described === undefined || other === undefined) throw new Error('No records');
+    const long = 'x'.repeat(300);
+    const fixture = {
+      ...v4,
+      stores: {
+        ...v4.stores,
+        records: records.map((r) =>
+          r.id === described.id
+            ? { ...r, data: { ...r.data, description: ' North end ' } }
+            : r.id === other.id
+              ? { ...r, data: { ...r.data, description: long } }
+              : r,
+        ),
+      },
+    };
+    const db = reopened(await seeded(fixture));
+    await db.open();
+    expect((await db.summaries.get(described.id))?.description).toBe('North end');
+    expect((await db.summaries.get(other.id))?.description).toBe(summaryDescription(long));
+    expect(await repositoryOn(db).checkDerived(PROJECT)).toEqual([]);
+    db.close();
   });
 
   it.each(DATABASE_FIXTURES.map((f) => [f.version, f] as const))(

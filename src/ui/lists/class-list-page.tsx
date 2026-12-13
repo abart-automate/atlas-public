@@ -1,7 +1,7 @@
 /**
  * A class's list (Phase 5 C1; DECISIONS › Lists): its records from the summaries in natural A–Z
- * order, read a page at a time as the list scrolls, each with its thumbnail, name, Panel and
- * completion. Tapping a row opens the record; "+" starts a new one. A class tab shows it as its
+ * order, read a page at a time as the list scrolls, each as a summary card (DECISIONS › List
+ * cards; `list-card.tsx`). Tapping a row opens the record; "+" starts a new one. A class tab shows it as its
  * root; More opens it as a drill-in.
  *
  * @packageDocumentation
@@ -13,19 +13,17 @@ import {
   IonIcon,
   IonInfiniteScroll,
   IonInfiniteScrollContent,
-  IonList,
 } from '@ionic/react';
 import { add } from 'ionicons/icons';
 import type { ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
-import { CLASSES, NAVIGATION, RECORD_KEY_FIELDS } from '../../domain/index.ts';
-import type { SummaryRow } from '../../persistence/database.ts';
+import { CLASSES, NAVIGATION } from '../../domain/index.ts';
 import { useApp } from '../app-context.tsx';
 import { useCurrentTab } from '../current-tab.tsx';
 import { PlaceholderPage } from '../placeholder-page.tsx';
 import { ProjectButton, useProject } from '../projects/project-context.tsx';
 import { newRecordPath, recordPath, tabPath } from '../routes.ts';
-import { SummaryItem } from './summary-item.tsx';
+import { ListCardItem } from './list-card.tsx';
 import { useSummaryPages } from './use-summary-pages.ts';
 
 /** Props of {@link ClassListPage}. */
@@ -42,19 +40,6 @@ export function listNames(classId: string): { readonly plural: string; readonly 
   return { plural: NAVIGATION.find((e) => e.classId === classId)?.label ?? one, one };
 }
 
-/**
- * The second line of `row`: its Panel's label and name (the default Panel column), when it sits
- * in a Panel whose name is known.
- */
-export function panelNote(
-  row: SummaryRow,
-  panelLabel: string,
-  panelNames: ReadonlyMap<string, string>,
-): string | undefined {
-  const name = row.panelId === undefined ? undefined : panelNames.get(row.panelId);
-  return name === undefined ? undefined : `${panelLabel}: ${name === '' ? 'Unnamed' : name}`;
-}
-
 /** The list page of one class. */
 export function ClassListPage({ classId: given, root = false }: ClassListPageProps) {
   const { repository } = useApp();
@@ -64,8 +49,6 @@ export function ClassListPage({ classId: given, root = false }: ClassListPagePro
   const classId = given ?? params['classId'] ?? '';
   const pages = useSummaryPages(repository, project.id, classId);
   const { plural, one } = listNames(classId);
-  const panelLabel =
-    CLASSES.get(classId)?.fields.find((field) => field.id === RECORD_KEY_FIELDS.panel)?.label ?? '';
   const newOne = newRecordPath(project.id, tab, classId);
   const start: ReactNode = root ? (
     <ProjectButton />
@@ -100,21 +83,17 @@ export function ClassListPage({ classId: given, root = false }: ClassListPagePro
           </IonButton>
         </div>
       )}
-      {pages.rows.length > 0 && (
-        <IonList inset>
-          {pages.rows.map((row) => {
-            const note = panelNote(row, panelLabel, pages.panelNames);
-            return (
-              <SummaryItem
-                key={row.id}
-                summary={row}
-                link={recordPath(project.id, tab, row.id)}
-                {...(note === undefined ? {} : { note })}
-              />
-            );
-          })}
-        </IonList>
-      )}
+      {pages.rows.map((row) => {
+        const facts = pages.facts.get(row.id);
+        return (
+          <ListCardItem
+            key={row.id}
+            summary={row}
+            link={recordPath(project.id, tab, row.id)}
+            {...(facts === undefined ? {} : { facts })}
+          />
+        );
+      })}
       <IonInfiniteScroll
         disabled={pages.done || pages.state !== 'ready'}
         onIonInfinite={(event) => {

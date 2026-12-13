@@ -22,6 +22,8 @@ export interface SummaryRow {
   readonly name: string;
   /** The name's natural sort key (see `naturalSortKey`): lists page through it in order. */
   readonly sortKey: string;
+  /** The start of its description, for its list card (see `summaryDescription`); absent if blank. */
+  readonly description?: string;
   readonly areaId?: string;
   readonly panelId?: string;
   /**
@@ -186,6 +188,24 @@ export const DATABASE_VERSIONS: readonly DatabaseVersion[] = [
   {
     // Export parts staged in pieces while they are written (DECISIONS › Export parts).
     version: 4,
+    stores: {
+      records: 'id, projectId, [projectId+classId]',
+      summaries:
+        'id, [projectId+classId], [projectId+areaId], [projectId+panelId], [projectId+classId+sortKey+id]',
+      links: 'id, projectId, fromRecordId, toRecordId, [toRecordId+toPortId]',
+      rollups: 'scopeId, projectId',
+      history: '++seq, [projectId+seq], recordId',
+      settings: 'key',
+      userAttributes: 'classId',
+      media: 'id, projectId, recordId, [recordId+slotPath]',
+      blobs: 'key',
+      exportStaging: 'key, exportId',
+    },
+  },
+  {
+    // List cards show each record's description (DECISIONS › List cards). The upgrade adds it to
+    // every summary.
+    version: 5,
     stores: {
       records: 'id, projectId, [projectId+classId]',
       summaries:

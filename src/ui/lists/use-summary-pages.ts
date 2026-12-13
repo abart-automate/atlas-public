@@ -1,12 +1,13 @@
 /**
  * Paging through a class's summaries as a list scrolls (Phase 5 C1; DECISIONS › List sort): keyset
- * pages in natural name order, each starting after the last row shown, plus the names of the
- * Panels the rows sit in (the default Panel column).
+ * pages in natural name order, each starting after the last row shown, with what each row's list
+ * card shows beyond its summary (DECISIONS › List cards).
  *
  * @packageDocumentation
  */
 import { useIonViewWillEnter } from '@ionic/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CardFacts } from '../../persistence/card-facts.ts';
 import type { SummaryRow } from '../../persistence/database.ts';
 import type { RecordRepository } from '../../persistence/record-repository.ts';
 
@@ -17,47 +18,35 @@ export const SUMMARY_PAGE_SIZE = 50;
 export interface SummaryPages {
   readonly state: 'loading' | 'ready' | 'failed';
   readonly rows: readonly SummaryRow[];
-  /** Name of each Panel a row sits in, by ID. */
-  readonly panelNames: ReadonlyMap<string, string>;
+  /** Each row's card facts, by record ID. */
+  readonly facts: ReadonlyMap<string, CardFacts>;
   /** True once the last row of the class has been read. */
   readonly done: boolean;
   readonly error?: unknown;
 }
 
-/** What a read gives: rows to add (or to replace them all with) and Panel names. */
+/** What a read gives: rows to add (or to replace them all with) and their card facts. */
 interface PageRead {
   readonly rows: readonly SummaryRow[];
-  readonly panelNames: ReadonlyMap<string, string>;
+  readonly facts: ReadonlyMap<string, CardFacts>;
   readonly done: boolean;
 }
 
-const EMPTY: SummaryPages = { state: 'loading', rows: [], panelNames: new Map(), done: false };
+const EMPTY: SummaryPages = { state: 'loading', rows: [], facts: new Map(), done: false };
 
-/**
- * Reads up to `limit` rows after `after`, and the names of the Panels among them not yet in
- * `known`.
- */
+/** Reads up to `limit` rows after `after`, with their card facts. */
 async function readPage(
   repository: RecordRepository,
   projectId: string,
   classId: string,
   limit: number,
-  known: ReadonlyMap<string, string>,
   after?: SummaryRow,
 ): Promise<PageRead> {
   const rows = await repository.summaryPage(projectId, classId, {
     limit,
     ...(after === undefined ? {} : { after }),
   });
-  const missing = [
-    ...new Set(rows.flatMap((row) => (row.panelId === undefined ? [] : [row.panelId]))),
-  ].filter((id) => !known.has(id));
-  const panels = missing.length === 0 ? [] : await repository.summariesOf(missing);
-  return {
-    rows,
-    panelNames: new Map(panels.map((panel) => [panel.id, panel.name])),
-    done: rows.length < limit,
-  };
+  return { rows, facts: await repository.cardFacts(rows), done: rows.length < limit };
 }
 
 /**
@@ -105,7 +94,7 @@ export function useSummaryPages(
     () =>
       run(async (now) => {
         const limit = Math.max(SUMMARY_PAGE_SIZE, now.rows.length);
-        const read = await readPage(repository, projectId, classId, limit, new Map());
+        const read = await readPage(repository, projectId, classId, limit);
         return { state: 'ready', ...read };
       }),
     [run, repository, projectId, classId],
@@ -120,13 +109,12 @@ export function useSummaryPages(
         projectId,
         classId,
         SUMMARY_PAGE_SIZE,
-        now.panelNames,
         now.rows.at(-1),
       );
       return {
         state: 'ready',
         rows: [...now.rows, ...read.rows],
-        panelNames: new Map([...now.panelNames, ...read.panelNames]),
+        facts: new Map([...now.facts, ...read.facts]),
         done: read.done,
       };
     });

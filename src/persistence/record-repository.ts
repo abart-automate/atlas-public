@@ -4,6 +4,7 @@
  *
  * @packageDocumentation
  */
+import { readCardFacts, type CardFacts } from './card-facts.ts';
 import Dexie from 'dexie';
 import {
   applyFieldChange,
@@ -715,6 +716,11 @@ export class RecordRepository {
       .between(from, [projectId, classId, Dexie.maxKey], after === undefined, true)
       .limit(limit)
       .toArray();
+  }
+
+  /** What the list cards of `rows` show beyond their summaries (see `readCardFacts`), by ID. */
+  async cardFacts(rows: readonly SummaryRow[]): Promise<Map<string, CardFacts>> {
+    return readCardFacts(this.#context.db, rows);
   }
 
   /**
