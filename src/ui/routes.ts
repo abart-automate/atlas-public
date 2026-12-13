@@ -7,6 +7,7 @@
  * - `/p/<project>/<tab>`: a tab's root
  * - `/p/<project>/<tab>/list/<class>`: a class's records
  * - `/p/<project>/<tab>/r/<record>`: a record
+ * - `/p/<project>/<tab>/in/<record>`: the records placed in a record (an Area)
  * - `/p/<project>/<tab>/new/<class>`: a new record of a class
  * - `/p/<project>/<tab>/media/<item>`: the media viewer
  *
@@ -32,6 +33,7 @@ export const TAB_ROUTES = {
   root: '',
   list: 'list/:classId',
   record: 'r/:recordId',
+  contents: 'in/:recordId',
   newRecord: 'new/:classId',
   media: 'media/:itemId',
 } as const;
@@ -61,6 +63,11 @@ export function listPath(projectId: string, tab: TabId, classId: string): string
 /** A record, opened from `tab`. */
 export function recordPath(projectId: string, tab: TabId, recordId: string): string {
   return `${tabPath(projectId, tab)}/r/${part(recordId)}`;
+}
+
+/** The records placed in `recordId` (an Area), opened from `tab`. */
+export function contentsPath(projectId: string, tab: TabId, recordId: string): string {
+  return `${tabPath(projectId, tab)}/in/${part(recordId)}`;
 }
 
 /** A new record of `classId`, started from `tab`. */

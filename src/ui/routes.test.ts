@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  contentsPath,
   listPath,
   mediaPath,
   newRecordPath,
@@ -16,6 +17,7 @@ describe('routes', () => {
     expect(tabPath('p1', 'devices')).toBe('/p/p1/devices');
     expect(listPath('p1', 'more', 'power')).toBe('/p/p1/more/list/power');
     expect(recordPath('p1', 'devices', 'd1')).toBe('/p/p1/devices/r/d1');
+    expect(contentsPath('p1', 'hierarchy', 'a1')).toBe('/p/p1/hierarchy/in/a1');
     expect(newRecordPath('p1', 'panels', 'panel')).toBe('/p/p1/panels/new/panel');
     expect(mediaPath('p1', 'devices', 'm1')).toBe('/p/p1/devices/media/m1');
   });

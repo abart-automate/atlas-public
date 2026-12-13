@@ -21,6 +21,8 @@ import { PlaceholderPage } from './placeholder-page.tsx';
 import { Redirect } from './redirect.tsx';
 import { ProjectButton, ProjectGate, StartRedirect } from './projects/project-context.tsx';
 import { ProjectsPage } from './projects/projects-page.tsx';
+import { AreaContentsPage } from './hierarchy/area-contents-page.tsx';
+import { HierarchyPage } from './hierarchy/hierarchy-page.tsx';
 import { MorePage } from './more-page.tsx';
 import { APP_TABS } from './navigation.ts';
 import { FIRST_TAB, MORE_TAB, projectsPath, TAB_ROUTES, tabPath } from './routes.ts';
@@ -70,6 +72,8 @@ function ProjectTabs() {
             element={
               tab.id === MORE_TAB ? (
                 <MorePage />
+              ) : tab.id === FIRST_TAB ? (
+                <HierarchyPage />
               ) : (
                 <PlaceholderPage title={tab.label} start={<ProjectButton />} />
               )
@@ -81,7 +85,13 @@ function ProjectTabs() {
               <Route
                 key={`${tab.id}/${kind}`}
                 path={`${tab.id}/${pattern}`}
-                element={<DrillInPlaceholder kind={kind} back={tabPath(projectId, tab.id)} />}
+                element={
+                  kind === 'contents' ? (
+                    <AreaContentsPage />
+                  ) : (
+                    <DrillInPlaceholder kind={kind} back={tabPath(projectId, tab.id)} />
+                  )
+                }
               />
             )),
         ])}

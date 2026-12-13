@@ -81,3 +81,10 @@ test('More lists the classes without a tab, and Projects', async ({ page }) => {
   await more.getByText('Projects', { exact: true }).click();
   await expect(page).toHaveURL(/#\/projects$/);
 });
+
+test('a new project’s Hierarchy says it is empty and offers a new Area', async ({ page }) => {
+  await enterProject(page);
+  await expect(page.getByText(/Nothing here yet/)).toBeVisible();
+  await page.getByRole('link', { name: 'New Area' }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/hierarchy\/new\/area$/);
+});

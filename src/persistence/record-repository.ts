@@ -597,6 +597,20 @@ export class RecordRepository {
   }
 
   /**
+   * The summaries of the records placed in Area `areaId` (its own field, or their parent's), every
+   * class, in natural order of name. Sub-Areas are not placed in their parent this way.
+   */
+  async summariesInArea(projectId: string, areaId: string): Promise<SummaryRow[]> {
+    const rows = await this.#context.db.summaries
+      .where('[projectId+areaId]')
+      .equals([projectId, areaId])
+      .toArray();
+    return rows.sort((a, b) =>
+      a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : a.id < b.id ? -1 : 1,
+    );
+  }
+
+  /**
    * Record counts per class and completion of a Project (`scopeId` = the project ID), Area or
    * Panel. Empty when no record is in it.
    */

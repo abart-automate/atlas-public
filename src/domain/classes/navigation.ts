@@ -84,6 +84,12 @@ export const UNLISTED_CLASSES: Readonly<Record<string, string>> = {
   [cardClass.id]: 'its Controller',
 };
 
+/**
+ * The class the Hierarchy tab starts from: its records are the places other records sit in. Until
+ * the Phase 6 tree, the tab lists them and opens each one's records.
+ */
+export const HIERARCHY_CLASS_ID = areaClass.id;
+
 /** The listed classes in `place`, in order. */
 export function navigationIn(place: NavigationPlace): readonly ClassNavigation[] {
   return NAVIGATION.filter((entry) => entry.place === place);

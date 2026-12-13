@@ -122,6 +122,22 @@ describe('summaryPage', () => {
   });
 });
 
+describe('summariesInArea', () => {
+  it('lists the live records placed in an Area, every class, in natural name order', async () => {
+    const repository = repositoryOn(testDatabase());
+    await savedPump(repository, { name: 'P-10', area: ['a1'] });
+    await savedPump(repository, { name: 'P-2', area: ['a1'] });
+    await savedPump(repository, { name: 'Elsewhere', area: ['a2'] });
+    const gone = await savedPump(repository, { name: 'P-1', area: ['a1'] });
+    await repository.delete(gone);
+    expect((await repository.summariesInArea('p1', 'a1')).map((row) => row.name)).toEqual([
+      'P-2',
+      'P-10',
+    ]);
+    expect(await repository.summariesInArea('p1', 'none')).toEqual([]);
+  });
+});
+
 describe('summaries kept by the record repository', () => {
   it('are written on save and edit, and follow undo and redo', async () => {
     const db = testDatabase();
