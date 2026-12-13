@@ -411,8 +411,79 @@ export class RecordRepository {
 
     const { session, db } = this.#context;
     this.#requireUserName();
-    const at = session.now();
-    const record: RecordRow = {
+    const record = this.#newRow(draft, definition, session.now());
+    await db.transaction('rw', this.#writeTables(), async () => {
+      await db.records.add(record);
+      await this.#putDerived([record]);
+    });
+    return { ok: true, record, warnings };
+  }
+
+  /**
+   * Saves a draft as a new child of record `parent.recordId`, appended to its children field at
+   * `parent.path` (a Card in its Controller's `cards`), in one transaction and one undo step.
+   * Undo takes the child off the list and tombstones it, so it never stays live out of reach;
+   * redo brings both back. The child's validation errors block the save, as in {@link save}.
+   * A parent that is deleted, in another project, or whose field at `path` does not hold
+   * children of the draft's class is a programming error and throws.
+   */
+  async saveChild(
+    draft: Draft,
+    parent: { readonly recordId: string; readonly path: string },
+  ): Promise<SaveResult> {
+    const { definition } = await this.#settings.effectiveDefinition(draft.classId);
+    const { errors, warnings } = await this.#checks.values(
+      definition,
+      draft.id,
+      recordValues(draft),
+    );
+    if (errors.length > 0) return { ok: false, errors, warnings };
+
+    const { session, db } = this.#context;
+    this.#requireUserName();
+    return db.transaction('rw', this.#writeTables(), async (): Promise<SaveResult> => {
+      const holder = await this.#stored(parent.recordId);
+      const holderDefinition = this.#settings.classDefinition(holder.classId);
+      const field = findField(holderDefinition.fields, parent.path);
+      if (
+        holder.deleted ||
+        holder.projectId !== draft.projectId ||
+        field?.type !== 'children' ||
+        field.childClass !== draft.classId
+      ) {
+        throw new Error(`"${parent.path}" of ${parent.recordId} cannot hold this ${draft.classId}`);
+      }
+      const at = session.now();
+      const record = this.#newRow(draft, definition, at);
+      await db.records.add(record);
+      const records = new Map<string, RecordRow>();
+      const changes: StepChange[] = [
+        { recordId: record.id, path: TOMBSTONE_PATH, before: true, after: false },
+      ];
+      const append = (values: Readonly<Record<string, unknown>>) => {
+        const current = valueAtPath(values, parent.path);
+        const listed: readonly unknown[] = Array.isArray(current) ? current : [];
+        return [...listed, record.id];
+      };
+      await this.#change(records, changes, holder.id, parent.path, append, at);
+      await this.#writeStep(draft.projectId, [record, ...records.values()], changes, at);
+      return { ok: true, record, warnings };
+    });
+  }
+
+  /**
+   * The summaries of `ids`, in that order; a record with no summary (missing or deleted) is left
+   * out. For lists of chosen records, such as a Controller's Cards.
+   */
+  async summariesOf(ids: readonly string[]): Promise<SummaryRow[]> {
+    const rows = await this.#context.db.summaries.bulkGet([...ids]);
+    return rows.filter((row) => row !== undefined);
+  }
+
+  /** A new record's row from `draft`, created and stamped `at` by this session's user. */
+  #newRow(draft: Draft, definition: ClassDefinition, at: string): RecordRow {
+    const { session } = this.#context;
+    return {
       id: draft.id,
       projectId: draft.projectId,
       classId: draft.classId,
@@ -427,11 +498,6 @@ export class RecordRepository {
       stamps: Object.fromEntries(filledPaths(definition, recordValues(draft)).map((p) => [p, at])),
       deleted: false,
     };
-    await db.transaction('rw', this.#writeTables(), async () => {
-      await db.records.add(record);
-      await this.#putDerived([record]);
-    });
-    return { ok: true, record, warnings };
   }
 
   /**

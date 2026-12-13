@@ -29,6 +29,13 @@ export interface FieldProps<F extends FieldDefinition = FieldDefinition> {
   readonly data?: Readonly<Record<string, unknown>>;
   /** The ID of the record being edited (a draft's too), for pickers that must leave it out. */
   readonly recordId?: string;
+  /** Whether the record is a draft not yet saved, so nothing can be stored under it yet. */
+  readonly draft?: boolean;
+  /**
+   * For a renderer that writes other records itself (deleting a child): called after it did, so
+   * the form reloads the record, whose value changed with it.
+   */
+  readonly onStoredChange?: () => void;
   /** What a derived field shows (worked out by the form). */
   readonly derived?: string;
   /**

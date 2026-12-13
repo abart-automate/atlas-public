@@ -3,6 +3,8 @@ import {
   contentsPath,
   listPath,
   mediaPath,
+  childParentOf,
+  newChildPath,
   newRecordPath,
   projectPath,
   projectsPath,
@@ -20,6 +22,18 @@ describe('routes', () => {
     expect(contentsPath('p1', 'hierarchy', 'a1')).toBe('/p/p1/hierarchy/in/a1');
     expect(newRecordPath('p1', 'panels', 'panel')).toBe('/p/p1/panels/new/panel');
     expect(mediaPath('p1', 'devices', 'm1')).toBe('/p/p1/devices/media/m1');
+  });
+
+  it('names the parent of a new child in the query, and reads it back', () => {
+    const path = newChildPath('p1', 'more', 'card', { recordId: 'r 1', path: 'cards' });
+    expect(path).toBe('/p/p1/more/new/card?parent=r+1&field=cards');
+    expect(childParentOf(path.slice(path.indexOf('?')))).toEqual({
+      recordId: 'r 1',
+      path: 'cards',
+    });
+    expect(childParentOf('')).toBeUndefined();
+    expect(childParentOf('?parent=r1')).toBeUndefined();
+    expect(childParentOf('?parent=&field=cards')).toBeUndefined();
   });
 
   it('encodes IDs, so any ID stays one path segment', () => {

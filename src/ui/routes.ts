@@ -8,7 +8,8 @@
  * - `/p/<project>/<tab>/list/<class>`: a class's records
  * - `/p/<project>/<tab>/r/<record>`: a record
  * - `/p/<project>/<tab>/in/<record>`: the records placed in a record (an Area)
- * - `/p/<project>/<tab>/new/<class>`: a new record of a class
+ * - `/p/<project>/<tab>/new/<class>`: a new record of a class; `?parent=<record>&field=<path>`
+ *   makes it a child of that record's children field (a Card in its Controller)
  * - `/p/<project>/<tab>/media/<item>`: the media viewer
  *
  * IDs are URL-encoded. Paths here are router paths (after the `#`).
@@ -73,6 +74,33 @@ export function contentsPath(projectId: string, tab: TabId, recordId: string): s
 /** A new record of `classId`, started from `tab`. */
 export function newRecordPath(projectId: string, tab: TabId, classId: string): string {
   return `${tabPath(projectId, tab)}/new/${part(classId)}`;
+}
+
+/** Where a new child is saved: its parent record and the parent's children field. */
+export interface ChildParent {
+  readonly recordId: string;
+  readonly path: string;
+}
+
+/** A new record of `classId` that will be saved into `parent`'s children field, from `tab`. */
+export function newChildPath(
+  projectId: string,
+  tab: TabId,
+  classId: string,
+  parent: ChildParent,
+): string {
+  const query = new URLSearchParams({ parent: parent.recordId, field: parent.path });
+  return `${newRecordPath(projectId, tab, classId)}?${query.toString()}`;
+}
+
+/** The parent a new-record route's query names (see {@link newChildPath}), if any. */
+export function childParentOf(search: string): ChildParent | undefined {
+  const query = new URLSearchParams(search);
+  const recordId = query.get('parent');
+  const path = query.get('field');
+  return recordId === null || path === null || recordId === '' || path === ''
+    ? undefined
+    : { recordId, path };
 }
 
 /** The media viewer on `itemId`, opened from `tab`. */

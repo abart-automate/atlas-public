@@ -8,6 +8,7 @@
 import { IonItem, IonLabel } from '@ionic/react';
 import type { FieldDefinition } from '../../domain/index.ts';
 import type { FieldProps } from './field-props.ts';
+import { ChildrenFieldView } from './children-field.tsx';
 import { GroupFieldView } from './group-field.tsx';
 import { ClearanceFieldView, DimensionsFieldView } from './measure-fields.tsx';
 import { PortsFieldView } from './ports-field.tsx';
@@ -54,6 +55,8 @@ export function FieldView(props: FieldProps) {
       return <PortsFieldView {...props} field={field} />;
     case 'switchPorts':
       return <SwitchPortsFieldView {...props} field={field} />;
+    case 'children':
+      return <ChildrenFieldView {...props} field={field} />;
     default:
       return <PendingFieldView field={field} />;
   }
