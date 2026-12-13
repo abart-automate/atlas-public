@@ -1,6 +1,8 @@
 /**
  * The schema-driven regression test (domain half): adding a field to a class definition, of any
  * type, makes it validate, export (the XLSX report included) and count toward completion, with no change anywhere else.
+ * The persistence half is `src/persistence/schema-driven.test.ts`; the UI half, which renders,
+ * validates and saves a new class through the real form, is `src/ui/schema-driven.test.tsx`.
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
