@@ -53,8 +53,10 @@ test('a deleted project leaves the list, and the app no longer opens on it', asy
   await enterApp(page);
   const id = await createProject(page, 'Old site');
   await openProjectList(page);
+  // Ionic keeps earlier pages mounted: swipe the row on the project list that is showing.
   await page
     .locator('ion-item-sliding')
+    .filter({ visible: true })
     .first()
     .evaluate(async (item) => {
       await (item as HTMLElement & { open(side: string): Promise<void> }).open('end');
