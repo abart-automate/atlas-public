@@ -129,10 +129,10 @@ export default function ExportCheckPage() {
 
         step = 'import';
         setStatus('Reading parts…');
-        /** Logs every quarter of a stage's bytes, and shows its progress as the status. */
+        let stageStarted = performance.now();
+        /** Logs every quarter of a stage's bytes (ms from the stage's start), and shows progress. */
         const quarters = (stage: string, doing: string) => {
           let quarter = 0;
-          const stageStarted = performance.now();
           return (progress: { readonly bytes: number; readonly total: number }) => {
             const reached = Math.floor((4 * progress.bytes) / Math.max(1, progress.total));
             if (reached > quarter) {
@@ -155,6 +155,7 @@ export default function ExportCheckPage() {
           quarters('read', 'Reading parts'),
           (stage, ms) => {
             add({ action: `import ${stage} done`, ms });
+            stageStarted = performance.now();
             setStatus(stage === 'read' ? 'Dry run…' : stage === 'dry run' ? 'Applying…' : '');
           },
           quarters('apply', 'Storing files'),
