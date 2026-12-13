@@ -18,6 +18,8 @@ import { Route, useParams } from 'react-router-dom';
 import { CurrentTab } from './current-tab.tsx';
 import { AppProvider, type AppServices } from './app-context.tsx';
 import { FirstRunGate } from './first-run.tsx';
+import { NewRecordPage } from './form/new-record-page.tsx';
+import { RecordPage } from './form/record-page.tsx';
 import { PlaceholderPage } from './placeholder-page.tsx';
 import { Redirect } from './redirect.tsx';
 import { ProjectButton, ProjectGate, StartRedirect } from './projects/project-context.tsx';
@@ -92,6 +94,10 @@ function ProjectTabs() {
                   <CurrentTab tab={tab.id}>
                     {kind === 'contents' ? (
                       <AreaContentsPage />
+                    ) : kind === 'record' ? (
+                      <RecordPage />
+                    ) : kind === 'newRecord' ? (
+                      <NewRecordPage />
                     ) : (
                       <DrillInPlaceholder kind={kind} back={tabPath(projectId, tab.id)} />
                     )}

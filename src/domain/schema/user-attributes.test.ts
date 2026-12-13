@@ -8,6 +8,7 @@ import { findField } from './field-tree.ts';
 import { effectiveDefinition } from './requirement-overrides.ts';
 import {
   recordValues,
+  splitRecordValues,
   USER_DATA,
   userAttributesSchema,
   withUserAttributes,
@@ -121,6 +122,17 @@ describe('user attribute values', () => {
     expect(record({ assetTag: 'A-1' }).data).toEqual({
       name: 'Pump',
       userData: { assetTag: 'A-1' },
+    });
+  });
+
+  it('split back into core and user values', () => {
+    expect(splitRecordValues({ name: 'Pump', userData: { assetTag: 'A-1' } })).toEqual({
+      data: { name: 'Pump' },
+      userData: { assetTag: 'A-1' },
+    });
+    expect(splitRecordValues({ name: 'Pump', userData: 'bad' })).toEqual({
+      data: { name: 'Pump' },
+      userData: {},
     });
   });
 

@@ -223,6 +223,17 @@ describe('RecordRepository drafts and saves', () => {
     expect(await db.records.count()).toBe(0);
   });
 
+  it('checks a draft as a save would, without storing it', async () => {
+    const db = testDatabase();
+    const repository = repositoryOn(db);
+    const draft = repository.newDraft('p1', 'switchBox');
+    const bad = await repository.checkDraft({ ...draft, data: { ...draft.data, name: 7 } });
+    expect(bad.errors.map((issue) => issue.path)).toEqual(['name']);
+    const good = await repository.checkDraft({ ...draft, data: { ...draft.data, name: 'SW-1' } });
+    expect(good).toEqual({ errors: [], warnings: [] });
+    expect(await db.records.count()).toBe(0);
+  });
+
   it('refuses to save a draft twice, or before the user name is set', async () => {
     const db = testDatabase();
     const repository = repositoryOn(db);
@@ -373,6 +384,20 @@ describe('RecordRepository undo and redo', () => {
     await repository.redo('p1');
     expect((await db.records.get(id))?.data['name']).toBe('SW-2');
     expect((await db.history.toArray()).map((h) => h.undone)).toEqual([false]);
+  });
+
+  it('says whether there is a step to undo and one to redo', async () => {
+    const db = testDatabase();
+    const repository = ticking(db);
+    const id = await savedBox(repository);
+    expect(await repository.historyState('p1')).toEqual({ canUndo: false, canRedo: false });
+    await repository.edit(id, 'name', 'SW-2');
+    expect(await repository.historyState('p1')).toEqual({ canUndo: true, canRedo: false });
+    await repository.undo('p1');
+    expect(await repository.historyState('p1')).toEqual({ canUndo: false, canRedo: true });
+    await repository.redo('p1');
+    expect(await repository.historyState('p1')).toEqual({ canUndo: true, canRedo: false });
+    expect(await repository.historyState('p2')).toEqual({ canUndo: false, canRedo: false });
   });
 
   it('undoes a change and the defaults it filled as one step', async () => {

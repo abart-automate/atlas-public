@@ -11,6 +11,7 @@ import {
   networkClass,
   panelClass,
   projectClass,
+  projectLengthUnit,
 } from './site-classes.ts';
 
 describe('Project', () => {
@@ -23,6 +24,14 @@ describe('Project', () => {
       unit: 'px',
     });
     expect(requiredPaths(projectClass)).toEqual(['name']);
+  });
+});
+
+describe('projectLengthUnit', () => {
+  it('is the project units, or inches when none is stored', () => {
+    expect(projectLengthUnit({ units: 'mm' })).toBe('mm');
+    expect(projectLengthUnit({ units: '' })).toBe('in');
+    expect(projectLengthUnit({})).toBe('in');
   });
 });
 

@@ -32,18 +32,34 @@ export async function testApp(projectName = 'Plant') {
   return { services, repository, project, save };
 }
 
-/** Renders `page` at `path`, matched by `pattern` (under `/p/:projectId`), inside the project. */
+/** Another route a test renders beside the first, such as the screen a save goes on to. */
+export interface TestRoute {
+  readonly pattern: string;
+  readonly page: ReactNode;
+}
+
+/**
+ * Renders `page` at `path`, matched by `pattern` (under `/p/:projectId`), inside the project, with
+ * `more` routes beside it.
+ */
 export function renderInProject(
   services: AppServices,
   path: string,
   pattern: string,
   page: ReactNode,
+  more: readonly TestRoute[] = [],
 ) {
   return render(
     <AppProvider open={() => Promise.resolve(services)}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path={pattern} element={<ProjectGate>{page}</ProjectGate>} />
+          {[{ pattern, page }, ...more].map((route) => (
+            <Route
+              key={route.pattern}
+              path={route.pattern}
+              element={<ProjectGate>{route.page}</ProjectGate>}
+            />
+          ))}
         </Routes>
       </MemoryRouter>
     </AppProvider>,

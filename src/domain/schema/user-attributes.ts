@@ -154,3 +154,16 @@ export function recordValues(record: {
     ? record.data
     : { ...record.data, [USER_DATA]: record.userData };
 }
+
+/** Record values (see {@link recordValues}) split back into core `data` and `userData`. */
+export function splitRecordValues(values: Readonly<Record<string, unknown>>): {
+  data: Record<string, unknown>;
+  userData: Record<string, unknown>;
+} {
+  const { [USER_DATA]: user, ...data } = values;
+  const userData =
+    typeof user === 'object' && user !== null && !Array.isArray(user)
+      ? { ...(user as Readonly<Record<string, unknown>>) }
+      : {};
+  return { data, userData };
+}

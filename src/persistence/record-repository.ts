@@ -19,7 +19,7 @@ import {
   recordValues,
   rewriteLink,
   TOMBSTONE_PATH,
-  USER_DATA,
+  splitRecordValues,
   valueAtPath,
   walkFields,
   withValueAt,
@@ -157,6 +157,12 @@ export type ReassignResult =
       readonly warnings: readonly RecordIssue[];
     };
 
+/** Whether a project has a step to undo and one to redo. */
+export interface HistoryState {
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+}
+
 /** One path change of an undo step: of a record, or of a media item when `store` is `media`. */
 export interface StepChange {
   readonly store?: 'media';
@@ -261,6 +267,24 @@ export class RecordRepository {
    */
   async check(id: string): Promise<RecordValidation> {
     return this.#checks.record(id);
+  }
+
+  /**
+   * The errors and warnings of `draft` now, as {@link save} would find them, without saving: the
+   * new-record form shows them once a Save has been refused.
+   */
+  async checkDraft(draft: Draft): Promise<RecordValidation> {
+    const { definition } = await this.#settings.effectiveDefinition(draft.classId);
+    return this.#checks.values(definition, draft.id, recordValues(draft));
+  }
+
+  /** Whether `projectId` has a step to undo and one to redo, for the form's toolbar. */
+  async historyState(projectId: string): Promise<HistoryState> {
+    const rows = await this.#projectHistory(projectId);
+    return {
+      canUndo: rows.some((row) => row.undone !== true),
+      canRedo: rows.some((row) => row.undone === true),
+    };
   }
 
   /** Every live record of `projectId` with an error or a warning now: the issues list. */
@@ -547,7 +571,7 @@ export class RecordRepository {
           at,
           change.changes.map((c) => c.path),
         ),
-        ...splitValues(change.values),
+        ...splitRecordValues(change.values),
       };
       await db.media.bulkPut([...media.media]);
       await db.blobs.bulkPut([...media.blobs]);
@@ -859,7 +883,7 @@ export class RecordRepository {
       return;
     }
     changes.push({ recordId, path, before: valueAtPath(values, path), after: value });
-    records.set(recordId, { ...touched, ...splitValues(withValueAt(values, path, value)) });
+    records.set(recordId, { ...touched, ...splitRecordValues(withValueAt(values, path, value)) });
   }
 
   /**
@@ -1033,17 +1057,4 @@ function filledPaths(
     if (field.type !== 'group' && valueAtPath(values, path) !== undefined) paths.push(path);
   });
   return paths;
-}
-
-/** Record values (see `recordValues`) split back into core `data` and `userData`. */
-function splitValues(values: Readonly<Record<string, unknown>>): {
-  data: Record<string, unknown>;
-  userData: Record<string, unknown>;
-} {
-  const { [USER_DATA]: user, ...data } = values;
-  const userData =
-    typeof user === 'object' && user !== null && !Array.isArray(user)
-      ? { ...(user as Readonly<Record<string, unknown>>) }
-      : {};
-  return { data, userData };
 }

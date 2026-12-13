@@ -18,6 +18,9 @@ import {
 import type { ProtocolRegistry } from '../protocols/protocol-registry.ts';
 import { PROTOCOLS } from '../protocols/protocols.ts';
 
+/** The units a project starts with: inches. */
+const DEFAULT_UNITS = 'in';
+
 /** A site. Units apply to every length in the project. */
 export const projectClass: ClassDefinition = defineClass({
   id: 'project',
@@ -30,8 +33,8 @@ export const projectClass: ClassDefinition = defineClass({
       type: 'enum',
       label: 'Units',
       // Inches only (G1). Kept as a hidden field so the ID is in place if other units return.
-      options: [{ value: 'in', label: 'Inches' }],
-      default: 'in',
+      options: [{ value: DEFAULT_UNITS, label: 'Inches' }],
+      default: DEFAULT_UNITS,
       required: false,
       hidden: true,
     },
@@ -53,6 +56,17 @@ export const projectClass: ClassDefinition = defineClass({
  * projects through it, so no other layer names it.
  */
 export const PROJECT_CLASS_ID = projectClass.id;
+
+/**
+ * The unit lengths take in a project whose record holds `data` (its `units` value, such as `in`),
+ * or the field's default when none is stored. Forms show it beside sizes and clearances, so no
+ * other layer names the field.
+ */
+export function projectLengthUnit(data: Readonly<Record<string, unknown>>): string {
+  const units = data['units'];
+  if (typeof units === 'string' && units !== '') return units;
+  return DEFAULT_UNITS;
+}
 
 /** A part of a site. Areas nest through the hidden `parentArea`; cycles are warned about. */
 export const areaClass: ClassDefinition = defineClass({

@@ -64,11 +64,11 @@ test('a deep link opens its screen in its tab, survives a reload, and goes back 
   page,
 }) => {
   const id = await enterProject(page);
-  await openRoute(page, `./#/p/${id}/devices/r/d1`);
-  await expect(visibleTitle(page)).toHaveText('record d1');
+  await openRoute(page, `./#/p/${id}/devices/media/m1`);
+  await expect(visibleTitle(page)).toHaveText('media m1');
   await expect(page.getByRole('tab', { name: 'Devices' })).toHaveAttribute('aria-selected', 'true');
   await page.reload();
-  await expect(visibleTitle(page)).toHaveText('record d1');
+  await expect(visibleTitle(page)).toHaveText('media m1');
   await page.getByRole('button', { name: 'back' }).filter({ visible: true }).click();
   await expect(page).toHaveURL(new RegExp(`#/p/${id}/devices$`));
   await expect(visibleTitle(page)).toHaveText('Devices');
