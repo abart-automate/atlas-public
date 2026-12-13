@@ -6,7 +6,6 @@
  * @packageDocumentation
  */
 import { IonItemDivider, IonItemGroup, IonLabel } from '@ionic/react';
-import { useEffect, useRef } from 'react';
 import {
   applicableFields,
   fieldPath,
@@ -17,6 +16,7 @@ import {
 import type { FieldProps } from './field-props.ts';
 import { FieldView } from './field-view.tsx';
 import { FieldIssues, labelOf } from './simple-fields.tsx';
+import { useLatestValue } from './use-latest-value.ts';
 
 /** How far a group inside a group is indented under its parent. */
 const NESTED_INDENT = { paddingInlineStart: '16px' } as const;
@@ -31,13 +31,8 @@ function groupValueOf(value: unknown): Readonly<Record<string, unknown>> {
 /** Nested fields: a heading with the group's label and issues, then each field that applies. */
 export function GroupFieldView(props: FieldProps<GroupField>) {
   const { field, path, value, errors, warnings, onChange, data } = props;
-  // The latest group value, so two nested fields committing before a re-render (one on blur,
-  // another after its pause) each build on the other's change rather than the stale prop.
   const shown = groupValueOf(value);
-  const latest = useRef(shown);
-  useEffect(() => {
-    latest.current = groupValueOf(value);
-  }, [value]);
+  const latest = useLatestValue<unknown>(value);
 
   /** Props of a nested field when the form gives none: read from and written to the group value. */
   const fromGroupValue = (child: FieldDefinition, childPath: string): FieldProps => ({
@@ -47,8 +42,8 @@ export function GroupFieldView(props: FieldProps<GroupField>) {
     errors: [],
     warnings: [],
     onChange: (next) => {
-      const updated = withValueAt(latest.current, child.id, next);
-      latest.current = updated;
+      const updated = withValueAt(groupValueOf(latest.get()), child.id, next);
+      latest.set(updated);
       onChange(Object.keys(updated).length === 0 ? undefined : updated);
     },
     ...(props.readOnly === undefined ? {} : { readOnly: props.readOnly }),

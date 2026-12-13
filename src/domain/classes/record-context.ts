@@ -11,6 +11,12 @@ import type { LinkedRecord, RecordValidationContext } from '../validation/valida
 import { networkClass } from './site-classes.ts';
 
 /**
+ * The class of the records a port's network links to (DECISIONS › Port networks), for the form's
+ * network picker, so the UI never names the class.
+ */
+export const PORT_NETWORK_CLASS_ID: string = networkClass.id;
+
+/**
  * A context that finds other records with `lookup` and checks each port's parameters against its
  * Network's protocol in `protocols`. A port on an unknown network, or on one with no protocol yet,
  * is checked for shape only.

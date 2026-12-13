@@ -10,6 +10,7 @@ import type { FieldDefinition } from '../../domain/index.ts';
 import type { FieldProps } from './field-props.ts';
 import { GroupFieldView } from './group-field.tsx';
 import { ClearanceFieldView, DimensionsFieldView } from './measure-fields.tsx';
+import { PortsFieldView } from './ports-field.tsx';
 import { ReferenceFieldView } from './reference-field.tsx';
 import {
   BooleanFieldView,
@@ -19,6 +20,7 @@ import {
   NumberFieldView,
   TextFieldView,
 } from './simple-fields.tsx';
+import { TableFieldView } from './table-field.tsx';
 
 /** Renders `props.field` with the renderer for its type. Hidden fields render nothing. */
 export function FieldView(props: FieldProps) {
@@ -45,6 +47,10 @@ export function FieldView(props: FieldProps) {
       return <ClearanceFieldView {...props} field={field} />;
     case 'group':
       return <GroupFieldView {...props} field={field} />;
+    case 'table':
+      return <TableFieldView {...props} field={field} />;
+    case 'ports':
+      return <PortsFieldView {...props} field={field} />;
     default:
       return <PendingFieldView field={field} />;
   }

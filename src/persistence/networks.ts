@@ -12,9 +12,17 @@ import {
   type NetworkFacts,
   type NetworkPort,
   type ProtocolRegistry,
+  type SimpleFieldDefinition,
 } from '../domain/index.ts';
 import type { AtlasDatabase, RecordRow } from './database.ts';
 import { readableRecord, type RecordSchema } from './stored-records.ts';
+
+/** The port parameters of a Network's protocol, and their starting text. */
+export interface PortForm {
+  readonly fields: readonly SimpleFieldDefinition[];
+  /** Starting text by parameter ID, such as `{ ipAddress: '192.168.1.' }`. */
+  readonly prefill: Readonly<Record<string, string>>;
+}
 
 /** Questions about Networks, answered from stored records and the link index. */
 export class NetworkQueries {
@@ -55,8 +63,21 @@ export class NetworkQueries {
    * Empty when the Network is unknown or has no valid subnet.
    */
   async portPrefill(networkId: string): Promise<Readonly<Record<string, string>>> {
+    return (await this.portForm(networkId))?.prefill ?? {};
+  }
+
+  /**
+   * What the form needs to edit a port on Network `networkId`: the port parameters its protocol
+   * asks for, and their starting text (see {@link portPrefill}). Undefined when the Network is
+   * unknown, deleted or has no protocol yet, so the port's parameters cannot be edited.
+   */
+  async portForm(networkId: string): Promise<PortForm | undefined> {
     const facts = (await this.facts([networkId])).get(networkId);
-    return facts === undefined ? {} : portPrefill(facts.protocol, facts.settings);
+    if (facts === undefined) return undefined;
+    return {
+      fields: facts.protocol.portFields,
+      prefill: portPrefill(facts.protocol, facts.settings),
+    };
   }
 
   /** The ports stored on `networkId`, from the live records whose ports link to it. */

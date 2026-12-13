@@ -5,6 +5,7 @@
  * @packageDocumentation
  */
 import { act, render } from '@testing-library/react';
+import { useState } from 'react';
 import { vi } from 'vitest';
 import type { FieldDefinition } from '../../domain/index.ts';
 import type { FieldProps } from '../fields/field-props.ts';
@@ -52,4 +53,38 @@ export function typeInto(container: HTMLElement, index: number, text: string) {
 /** The value property of the `index`th input (from 0). */
 export function inputValue(container: HTMLElement, index = 0): unknown {
   return (container.querySelectorAll('ion-input')[index] as unknown as { value: unknown }).value;
+}
+
+/**
+ * A field that keeps its own value, as the form will: each change is reported to `onChange` and
+ * shown again, so a renderer that waits for its new value (a row list opening the row just added)
+ * can be driven.
+ */
+export function ControlledField({
+  initial,
+  onChange,
+  ...props
+}: Omit<FieldProps, 'value' | 'onChange' | 'errors' | 'warnings'> &
+  Partial<Pick<FieldProps, 'errors' | 'warnings'>> & {
+    readonly initial?: unknown;
+    readonly onChange: (value: unknown) => void;
+  }) {
+  const [value, setValue] = useState<unknown>(initial);
+  return (
+    <FieldView
+      errors={[]}
+      warnings={[]}
+      {...props}
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
+/** Dismisses open Ionic modals and clears the body, for a test's cleanup (see the reference test). */
+export async function closeModals() {
+  await Promise.all(Array.from(document.querySelectorAll('ion-modal'), (modal) => modal.dismiss()));
 }

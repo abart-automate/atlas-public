@@ -101,4 +101,17 @@ describe('network checks on save and edit', () => {
     expect(await repository.networks.portPrefill(dh)).toEqual({});
     expect(await repository.networks.portPrefill('missing')).toEqual({});
   });
+
+  it('give the port parameters and starting text of a Network, when it has a protocol', async () => {
+    const { repository, save, lan, dh } = await withNetworks();
+    const lanForm = await repository.networks.portForm(lan);
+    expect(lanForm?.fields.map((field) => field.id)).toEqual(['ipAddress']);
+    expect(lanForm?.prefill).toEqual({ ipAddress: '192.168.1.' });
+    const dhForm = await repository.networks.portForm(dh);
+    expect(dhForm?.fields.map((field) => field.id)).toEqual(['nodeAddress']);
+    expect(dhForm?.prefill).toEqual({});
+    const { id: bare } = await save('network', { name: 'No protocol yet' });
+    expect(await repository.networks.portForm(bare)).toBeUndefined();
+    expect(await repository.networks.portForm('missing')).toBeUndefined();
+  });
 });

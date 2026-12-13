@@ -5,7 +5,7 @@
  *
  * @packageDocumentation
  */
-import type { FieldDefinition } from '../../domain/index.ts';
+import type { FieldDefinition, RecordIssue } from '../../domain/index.ts';
 
 /** Props of a renderer for fields of type `F`. */
 export interface FieldProps<F extends FieldDefinition = FieldDefinition> {
@@ -42,4 +42,32 @@ export interface FieldProps<F extends FieldDefinition = FieldDefinition> {
    * from its own value and reports each change as a new group value, with no issues per field.
    */
   readonly nested?: (field: FieldDefinition, path: string) => FieldProps;
+  /**
+   * For a field that holds rows (a table, ports): the issues at paths inside it, such as
+   * `ports.0.params.ipAddress`, shown under the row's cells. `errors` and `warnings` above stay
+   * the issues of the field itself.
+   */
+  readonly innerIssues?: InnerIssues;
+}
+
+/** Issues at paths inside a field, from the record's validation. */
+export interface InnerIssues {
+  readonly errors: readonly RecordIssue[];
+  readonly warnings: readonly RecordIssue[];
+}
+
+/** The messages of `inner` at exactly `path`, split as a renderer shows them. */
+export function issuesAt(
+  inner: InnerIssues | undefined,
+  path: string,
+): { readonly errors: readonly string[]; readonly warnings: readonly string[] } {
+  const at = (issues: readonly RecordIssue[] = []) =>
+    issues.filter((issue) => issue.path === path).map((issue) => issue.message);
+  return { errors: at(inner?.errors), warnings: at(inner?.warnings) };
+}
+
+/** Whether `inner` has any issue at `path` or inside it. */
+export function hasIssuesUnder(inner: InnerIssues | undefined, path: string): boolean {
+  const under = (issue: RecordIssue) => issue.path === path || issue.path.startsWith(`${path}.`);
+  return [...(inner?.errors ?? []), ...(inner?.warnings ?? [])].some(under);
 }
