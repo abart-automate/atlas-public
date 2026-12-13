@@ -171,6 +171,28 @@ describe('dryRun', () => {
     ]);
   });
 
+  it('adds the bytes of media this phone has without them, and never re-adds stored files', async () => {
+    const big = sampleItem('big');
+    const db = await phone([device({ name: 'VFD' })], [big, sampleItem('small')]);
+    await db.blobs.put({ key: 'blob-small', blob: new Blob(['here']) });
+    const run = await dryRun(
+      db,
+      schema,
+      importOf([device({ name: 'VFD' })], [big, sampleItem('small')], {}, SAMPLE_BLOBS),
+    );
+    // big came from a JSON import: its original and thumbnail arrive now. small's original is
+    // stored already; only its thumbnail is missing.
+    expect(run.media).toEqual({ added: 1, addedBytes: 4000, notIncluded: 0, changed: 0 });
+    expect(run.writes.blobs.map(([key]) => key)).toEqual(['blob-big', 'thumb-big', 'thumb-small']);
+    expect(run.writes.media).toEqual([]);
+    const gone = await dryRun(
+      await phone([device({ name: 'VFD' })], [{ ...big, deleted: true }]),
+      schema,
+      importOf([device({ name: 'VFD' })], [big], {}, SAMPLE_BLOBS),
+    );
+    expect(gone.writes.blobs).toEqual([]);
+  });
+
   it('blocks on rows that clash, custom field conflicts and validation errors; warnings pass', async () => {
     const db = await phone([
       sampleRecord('x1', 'device', { name: 'Elsewhere' }, { projectId: 'p2' }),

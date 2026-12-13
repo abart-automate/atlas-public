@@ -104,6 +104,10 @@ export interface DryRun {
   /** Records deleted elsewhere that this phone never had: kept as tombstones, not listed. */
   readonly tombstonesAdded: number;
   readonly media: {
+    /**
+     * Media originals this phone gains: of new items, and of items it has without their bytes
+     * (from a JSON import). Files already stored here are not counted.
+     */
     readonly added: number;
     readonly addedBytes: number;
     /** New media items whose bytes the import does not hold (a JSON export, or a missing blob). */
@@ -147,11 +151,17 @@ export async function dryRun(
   const { data } = read;
   const problems: string[] = [];
 
-  const state = await db.transaction('r', db.records, db.media, db.userAttributes, async () => ({
+  const tables = [db.records, db.media, db.userAttributes, db.blobs];
+  const state = await db.transaction('r', tables, async () => ({
     project: await db.records.where('projectId').equals(projectId).toArray(),
     clashes: await db.records.bulkGet(data.records.map((record) => record.id)),
     media: await db.media.bulkGet(data.media.map((item) => item.id)),
     attributes: await db.userAttributes.toArray(),
+    // Of the files the import holds, those this phone already has.
+    storedBlobs: await db.blobs
+      .where(':id')
+      .anyOf([...read.blobs.keys()])
+      .primaryKeys(),
   }));
 
   // This phone's records, current and readable; incoming IDs it cannot read block the import.
@@ -266,6 +276,28 @@ export async function dryRun(
   const localMedia = new Map(
     state.media.flatMap((item) => (item === undefined ? [] : [[item.id, item] as const])),
   );
+  const stored = new Set(state.storedBlobs);
+  /**
+   * Takes the import's files of live `item` that this phone lacks (all of a new item's; for an
+   * item it already has, those a JSON import left out). Whether the original is here afterwards.
+   */
+  const takeFiles = (item: MediaItem): boolean => {
+    const blob = read.blobs.get(item.blobKey);
+    if (stored.has(item.blobKey)) {
+      // Kept as it is: blobs never change.
+    } else if (blob === undefined) {
+      return false;
+    } else {
+      media.added += 1;
+      media.addedBytes += blob.size;
+      blobs.push([item.blobKey, blob]);
+    }
+    const thumb = item.thumbKey === undefined ? undefined : read.blobs.get(item.thumbKey);
+    if (item.thumbKey !== undefined && thumb !== undefined && !stored.has(item.thumbKey)) {
+      blobs.push([item.thumbKey, thumb]);
+    }
+    return true;
+  };
   for (const incoming of data.media) {
     const mine = localMedia.get(incoming.id);
     if (mine !== undefined && mine.projectId !== projectId) {
@@ -279,20 +311,10 @@ export async function dryRun(
     );
     if (mine === undefined) {
       mediaWrites.push(result.row);
-      if (incoming.deleted) continue;
-      const blob = read.blobs.get(incoming.blobKey);
-      if (blob === undefined) {
-        media.notIncluded += 1;
-        continue;
-      }
-      media.added += 1;
-      media.addedBytes += blob.size;
-      blobs.push([incoming.blobKey, blob]);
-      const thumb = incoming.thumbKey === undefined ? undefined : read.blobs.get(incoming.thumbKey);
-      if (incoming.thumbKey !== undefined && thumb !== undefined)
-        blobs.push([incoming.thumbKey, thumb]);
+      if (!incoming.deleted && !takeFiles(incoming)) media.notIncluded += 1;
       continue;
     }
+    if (!result.row.deleted) takeFiles(result.row);
     if (!sameValue(result.row, mine)) mediaWrites.push(result.row);
     if (result.changes.length > 0) media.changed += 1;
   }
