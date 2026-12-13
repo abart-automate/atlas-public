@@ -3,6 +3,7 @@
  *
  * @packageDocumentation
  */
+export { openApp, useApp, type AppServices } from './app-context.tsx';
 export { AppShell } from './app-shell.tsx';
 export { setupIonic } from './ionic-setup.ts';
 export { SpikeHost } from './spikes/spike-host.tsx';

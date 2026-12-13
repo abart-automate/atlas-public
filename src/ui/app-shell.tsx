@@ -24,6 +24,7 @@ import {
   layersOutline,
 } from 'ionicons/icons';
 import { Navigate, Route, useParams } from 'react-router-dom';
+import { AppProvider, type AppServices } from './app-context.tsx';
 import { PlaceholderPage } from './placeholder-page.tsx';
 import { FIRST_TAB, projectsPath, TAB_ROUTES, tabPath, type TabId } from './routes.ts';
 import { spikeHref } from './spikes/spike-route.ts';
@@ -55,17 +56,23 @@ const INTERIM_PROJECT = 'none';
 /**
  * The app shell: the hash router, the project list, and a project's tabs. Every screen of a
  * project sits under one tab (`routes.ts`), so each tab keeps its own stack and the iOS back swipe.
+ * The screens get the app's services from `open` (DECISIONS › Phase 5 planning, A2).
  */
-export function AppShell() {
+export function AppShell({ open }: { readonly open: () => Promise<AppServices> }) {
   return (
     <IonApp>
-      <IonReactHashRouter>
-        <IonRouterOutlet>
-          <Route path={projectsPath()} element={<PlaceholderPage title="Projects" />} />
-          <Route path="/p/:projectId/*" element={<ProjectTabs />} />
-          <Route path="*" element={<Navigate to={tabPath(INTERIM_PROJECT, FIRST_TAB)} replace />} />
-        </IonRouterOutlet>
-      </IonReactHashRouter>
+      <AppProvider open={open}>
+        <IonReactHashRouter>
+          <IonRouterOutlet>
+            <Route path={projectsPath()} element={<PlaceholderPage title="Projects" />} />
+            <Route path="/p/:projectId/*" element={<ProjectTabs />} />
+            <Route
+              path="*"
+              element={<Navigate to={tabPath(INTERIM_PROJECT, FIRST_TAB)} replace />}
+            />
+          </IonRouterOutlet>
+        </IonReactHashRouter>
+      </AppProvider>
       <UpdateToast />
     </IonApp>
   );
