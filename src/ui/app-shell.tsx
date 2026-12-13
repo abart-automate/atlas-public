@@ -26,6 +26,7 @@ import { ProjectButton, ProjectGate, StartRedirect } from './projects/project-co
 import { ProjectsPage } from './projects/projects-page.tsx';
 import { AreaContentsPage } from './hierarchy/area-contents-page.tsx';
 import { HierarchyPage } from './hierarchy/hierarchy-page.tsx';
+import { ClassListPage } from './lists/class-list-page.tsx';
 import { MorePage } from './more-page.tsx';
 import { APP_TABS } from './navigation.ts';
 import { FIRST_TAB, MORE_TAB, projectsPath, TAB_ROUTES, tabPath } from './routes.ts';
@@ -78,8 +79,10 @@ function ProjectTabs() {
                   <MorePage />
                 ) : tab.id === FIRST_TAB ? (
                   <HierarchyPage />
-                ) : (
+                ) : tab.classId === undefined ? (
                   <PlaceholderPage title={tab.label} start={<ProjectButton />} />
+                ) : (
+                  <ClassListPage classId={tab.classId} root />
                 )}
               </CurrentTab>
             }
@@ -96,6 +99,8 @@ function ProjectTabs() {
                       <AreaContentsPage />
                     ) : kind === 'record' ? (
                       <RecordPage />
+                    ) : kind === 'list' ? (
+                      <ClassListPage />
                     ) : kind === 'newRecord' ? (
                       <NewRecordPage />
                     ) : (

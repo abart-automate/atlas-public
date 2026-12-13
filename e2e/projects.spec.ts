@@ -81,7 +81,8 @@ test('More lists the classes without a tab, and Projects', async ({ page }) => {
     await expect(more.getByText(label, { exact: true })).toBeVisible();
   }
   await more.getByText('Controllers', { exact: true }).click();
-  await expect(visibleTitle(page)).toHaveText('list controller');
+  await expect(visibleTitle(page)).toHaveText('Controllers');
+  await expect(page.getByText('No Controllers yet.')).toBeVisible();
   await page.getByRole('button', { name: 'back' }).filter({ visible: true }).click();
   await more.getByText('Projects', { exact: true }).click();
   await expect(page).toHaveURL(/#\/projects$/);

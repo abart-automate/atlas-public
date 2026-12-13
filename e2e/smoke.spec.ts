@@ -76,10 +76,10 @@ test('a deep link opens its screen in its tab, survives a reload, and goes back 
 
 test('each tab keeps its own stack', async ({ page }) => {
   const id = await enterProject(page);
-  await openRoute(page, `./#/p/${id}/devices/list/device`);
-  await expect(visibleTitle(page)).toHaveText('list device');
+  await openRoute(page, `./#/p/${id}/devices/media/m1`);
+  await expect(visibleTitle(page)).toHaveText('media m1');
   await page.getByRole('tab', { name: 'Panels' }).click();
   await expect(visibleTitle(page)).toHaveText('Panels');
   await page.getByRole('tab', { name: 'Devices' }).click();
-  await expect(visibleTitle(page)).toHaveText('list device');
+  await expect(visibleTitle(page)).toHaveText('media m1');
 });

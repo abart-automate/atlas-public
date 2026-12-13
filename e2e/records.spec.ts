@@ -54,3 +54,28 @@ test('a new Area is a draft until Save, then commits each change with undo and r
   await expect(visibleTitle(page)).toHaveText('Hierarchy');
   await expect(page.getByText('Hall A')).toHaveCount(0);
 });
+
+test('a class list starts empty, creates from "+", and lists the new record', async ({ page }) => {
+  const id = await enterProject(page);
+  await page.getByRole('tab', { name: 'More' }).click();
+  await page
+    .locator('ion-list')
+    .filter({ visible: true })
+    .getByText('Areas', { exact: true })
+    .click();
+  await expect(visibleTitle(page)).toHaveText('Areas');
+  await expect(page.getByText('No Areas yet.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'New Area' }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(new RegExp(`#/p/${id}/more/new/area$`));
+  await textBox(page, 'Name *').fill('Hall B');
+  await button(page, 'Save').click();
+  await expect(visibleTitle(page)).toHaveText('Hall B');
+
+  await page.getByRole('button', { name: 'back' }).filter({ visible: true }).click();
+  await expect(visibleTitle(page)).toHaveText('Areas');
+  const row = page.locator('ion-item').filter({ visible: true, hasText: 'Hall B' });
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(visibleTitle(page)).toHaveText('Hall B');
+});
