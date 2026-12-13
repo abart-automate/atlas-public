@@ -187,11 +187,24 @@ function checkFilter(
   linked: LinkedRecord,
   warnings: RecordIssue[],
 ): void {
-  const chosen = linkedIds(data, dependsOn);
-  const theirs = linkedIds(linked.data, dependsOn);
-  if (chosen.length > 0 && theirs.length > 0 && !theirs.some((id) => chosen.includes(id))) {
+  if (!filterAllows(dependsOn, data, linked.data)) {
     warnings.push({ path, message: `Not in the chosen ${dependsOn}` });
   }
+}
+
+/**
+ * Whether a link filtered by `dependsOn` (Panel by Area) may point at a record holding
+ * `linkedData`, from a record holding `data`: their `dependsOn` values share an ID, or either is
+ * empty. The one rule for the warning and for the options a picker offers.
+ */
+export function filterAllows(
+  dependsOn: string,
+  data: Readonly<Record<string, unknown>>,
+  linkedData: Readonly<Record<string, unknown>>,
+): boolean {
+  const chosen = linkedIds(data, dependsOn);
+  const theirs = linkedIds(linkedData, dependsOn);
+  return chosen.length === 0 || theirs.length === 0 || theirs.some((id) => chosen.includes(id));
 }
 
 /** Whether following `field` from this record (Area → parent area → …) comes back to it. */

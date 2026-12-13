@@ -7,7 +7,9 @@
 import Dexie from 'dexie';
 import {
   applyFieldChange,
+  compareNaturally,
   defaultValues,
+  filterAllows,
   naturalSortKey,
   PROJECT_CLASS_ID,
   recordKeys,
@@ -24,6 +26,7 @@ import {
   type ClassDefinition,
   type ProtocolRegistry,
   type RecordIssue,
+  type ReferenceField,
   type RecordValidation,
 } from '../domain/index.ts';
 import type {
@@ -92,6 +95,13 @@ export interface RepositoryContext extends RecordSchema {
   readonly session: Session;
   /** The protocols Networks use; the shipped ones by default. */
   readonly protocols?: ProtocolRegistry;
+}
+
+/** A record a reference field may link to (see {@link RecordRepository.linkOptions}). */
+export interface LinkOption {
+  readonly id: string;
+  readonly name: string;
+  readonly sortKey: string;
 }
 
 /** Options for listing records. */
@@ -303,11 +313,32 @@ export class RecordRepository {
     );
     const named = (await this.#upToDate(rows)).map((row) => ({
       row,
-      key: naturalSortKey(recordKeys(recordValues(row)).name),
+      id: row.id,
+      sortKey: naturalSortKey(recordKeys(recordValues(row)).name),
     }));
-    return named
-      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.row.id < b.row.id ? -1 : 1))
-      .map(({ row }) => row);
+    return named.sort(compareNaturally).map(({ row }) => row);
+  }
+
+  /**
+   * What a reference field may link to from a record holding `data`: the live records of the
+   * field's target class that its `dependsOn` filter allows (Panel by Area), with their names, in
+   * natural order.
+   */
+  async linkOptions(
+    projectId: string,
+    field: Pick<ReferenceField, 'target' | 'dependsOn'>,
+    data: Readonly<Record<string, unknown>>,
+  ): Promise<LinkOption[]> {
+    const { dependsOn } = field;
+    const rows = await this.list(projectId, field.target);
+    return rows
+      .map((row) => ({ row, values: recordValues(row) }))
+      .filter(({ values }) => dependsOn === undefined || filterAllows(dependsOn, data, values))
+      .map(({ row, values }) => {
+        const { name } = recordKeys(values);
+        return { id: row.id, name, sortKey: naturalSortKey(name) };
+      })
+      .sort(compareNaturally);
   }
 
   /** A draft of a new project: its record's ID is the new project's ID. Nothing is stored yet. */
@@ -605,9 +636,7 @@ export class RecordRepository {
       .where('[projectId+areaId]')
       .equals([projectId, areaId])
       .toArray();
-    return rows.sort((a, b) =>
-      a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : a.id < b.id ? -1 : 1,
-    );
+    return rows.sort(compareNaturally);
   }
 
   /**

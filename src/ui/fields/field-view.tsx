@@ -8,6 +8,7 @@
 import { IonItem, IonLabel } from '@ionic/react';
 import type { FieldDefinition } from '../../domain/index.ts';
 import type { FieldProps } from './field-props.ts';
+import { ReferenceFieldView } from './reference-field.tsx';
 import {
   BooleanFieldView,
   DerivedFieldView,
@@ -32,6 +33,8 @@ export function FieldView(props: FieldProps) {
       return <EnumFieldView {...props} field={field} />;
     case 'boolean':
       return <BooleanFieldView {...props} field={field} />;
+    case 'reference':
+      return <ReferenceFieldView {...props} field={field} />;
     case 'derived':
       return <DerivedFieldView {...props} field={field} />;
     default:

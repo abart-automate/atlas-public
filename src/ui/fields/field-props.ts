@@ -25,6 +25,8 @@ export interface FieldProps<F extends FieldDefinition = FieldDefinition> {
   readonly readOnly?: boolean;
   /** The unit of a number field that has none of its own (the project's length unit). */
   readonly defaultUnit?: string;
+  /** The record's values so far, for a field that depends on others (a reference's filter). */
+  readonly data?: Readonly<Record<string, unknown>>;
   /** What a derived field shows (worked out by the form). */
   readonly derived?: string;
 }

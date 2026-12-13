@@ -21,3 +21,15 @@ export function naturalSortKey(name: string): string {
     return `${String(digits.length).padStart(2, '0')}${digits}`;
   });
 }
+
+/** Anything listed in natural order: its {@link naturalSortKey}, and its ID to break ties. */
+export interface NaturallySorted {
+  readonly sortKey: string;
+  readonly id: string;
+}
+
+/** Compares by sort key, then ID, for `Array.prototype.sort`: the lists' one order. */
+export function compareNaturally(a: NaturallySorted, b: NaturallySorted): number {
+  if (a.sortKey !== b.sortKey) return a.sortKey < b.sortKey ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}

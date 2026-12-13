@@ -15,6 +15,7 @@ import {
 } from '@ionic/react';
 import { IonReactHashRouter } from '@ionic/react-router';
 import { Route, useParams } from 'react-router-dom';
+import { CurrentTab } from './current-tab.tsx';
 import { AppProvider, type AppServices } from './app-context.tsx';
 import { FirstRunGate } from './first-run.tsx';
 import { PlaceholderPage } from './placeholder-page.tsx';
@@ -70,13 +71,15 @@ function ProjectTabs() {
             key={tab.id}
             path={tab.id}
             element={
-              tab.id === MORE_TAB ? (
-                <MorePage />
-              ) : tab.id === FIRST_TAB ? (
-                <HierarchyPage />
-              ) : (
-                <PlaceholderPage title={tab.label} start={<ProjectButton />} />
-              )
+              <CurrentTab tab={tab.id}>
+                {tab.id === MORE_TAB ? (
+                  <MorePage />
+                ) : tab.id === FIRST_TAB ? (
+                  <HierarchyPage />
+                ) : (
+                  <PlaceholderPage title={tab.label} start={<ProjectButton />} />
+                )}
+              </CurrentTab>
             }
           />,
           ...Object.entries(TAB_ROUTES)
@@ -86,11 +89,13 @@ function ProjectTabs() {
                 key={`${tab.id}/${kind}`}
                 path={`${tab.id}/${pattern}`}
                 element={
-                  kind === 'contents' ? (
-                    <AreaContentsPage />
-                  ) : (
-                    <DrillInPlaceholder kind={kind} back={tabPath(projectId, tab.id)} />
-                  )
+                  <CurrentTab tab={tab.id}>
+                    {kind === 'contents' ? (
+                      <AreaContentsPage />
+                    ) : (
+                      <DrillInPlaceholder kind={kind} back={tabPath(projectId, tab.id)} />
+                    )}
+                  </CurrentTab>
                 }
               />
             )),
