@@ -1,14 +1,21 @@
 import {
   IonApp,
+  IonBackButton,
+  IonButtons,
+  IonContent,
+  IonHeader,
   IonIcon,
   IonItem,
   IonLabel,
   IonList,
-  IonTab,
+  IonRouterOutlet,
   IonTabBar,
   IonTabButton,
   IonTabs,
+  IonTitle,
+  IonToolbar,
 } from '@ionic/react';
+import { IonReactHashRouter } from '@ionic/react-router';
 import {
   ellipsisHorizontal,
   gitNetworkOutline,
@@ -16,17 +23,18 @@ import {
   hardwareChipOutline,
   layersOutline,
 } from 'ionicons/icons';
+import { Navigate, Route, useParams } from 'react-router-dom';
 import { PlaceholderPage } from './placeholder-page.tsx';
+import { FIRST_TAB, projectsPath, TAB_ROUTES, tabPath, type TabId } from './routes.ts';
 import { spikeHref } from './spikes/spike-route.ts';
 import { UpdateToast } from './update-toast.tsx';
 
 /** One tab in the bottom tab bar. */
 interface TabDefinition {
-  /** Stable tab ID, also used by Ionic to match a button to its content. */
-  id: string;
-  label: string;
+  readonly id: TabId;
+  readonly label: string;
   /** Ionicons SVG data URL. */
-  icon: string;
+  readonly icon: string;
 }
 
 /** The tab bar, in display order. */
@@ -39,33 +47,86 @@ const TABS: readonly TabDefinition[] = [
 ];
 
 /**
- * The app shell: Ionic app root with a bottom tab bar and one empty page per tab.
- * Uses Ionic's router-less tabs; a router is added when drill-in navigation and deep links are
- * built. The More page links to the device checks (DECISIONS › Device checks in the installed
- * app), since the installed app has no address bar to type their route into.
+ * Until projects exist (Phase 5 A4), the app opens on this project ID. A4 replaces it with the
+ * current project, or the project list.
+ */
+const INTERIM_PROJECT = 'none';
+
+/**
+ * The app shell: the hash router, the project list, and a project's tabs. Every screen of a
+ * project sits under one tab (`routes.ts`), so each tab keeps its own stack and the iOS back swipe.
  */
 export function AppShell() {
   return (
     <IonApp>
-      <IonTabs>
-        {TABS.map((tab) => (
-          <IonTab key={tab.id} tab={tab.id}>
-            <PlaceholderPage title={tab.label}>
-              {tab.id === 'more' && <DeviceChecksLink />}
-            </PlaceholderPage>
-          </IonTab>
-        ))}
-        <IonTabBar slot="bottom">
-          {TABS.map((tab) => (
-            <IonTabButton key={tab.id} tab={tab.id}>
-              <IonIcon icon={tab.icon} aria-hidden="true" />
-              <IonLabel>{tab.label}</IonLabel>
-            </IonTabButton>
-          ))}
-        </IonTabBar>
-      </IonTabs>
+      <IonReactHashRouter>
+        <IonRouterOutlet>
+          <Route path={projectsPath()} element={<PlaceholderPage title="Projects" />} />
+          <Route path="/p/:projectId/*" element={<ProjectTabs />} />
+          <Route path="*" element={<Navigate to={tabPath(INTERIM_PROJECT, FIRST_TAB)} replace />} />
+        </IonRouterOutlet>
+      </IonReactHashRouter>
       <UpdateToast />
     </IonApp>
+  );
+}
+
+/** A project's tab bar and the stack of each tab. */
+function ProjectTabs() {
+  const { projectId = '' } = useParams();
+  return (
+    <IonTabs>
+      <IonRouterOutlet>
+        {TABS.flatMap((tab) => [
+          <Route
+            key={tab.id}
+            path={tab.id}
+            element={
+              <PlaceholderPage title={tab.label}>
+                {tab.id === 'more' && <DeviceChecksLink />}
+              </PlaceholderPage>
+            }
+          />,
+          ...Object.entries(TAB_ROUTES)
+            .filter(([kind]) => kind !== 'root')
+            .map(([kind, pattern]) => (
+              <Route
+                key={`${tab.id}/${kind}`}
+                path={`${tab.id}/${pattern}`}
+                element={<DrillInPlaceholder kind={kind} back={tabPath(projectId, tab.id)} />}
+              />
+            )),
+        ])}
+        <Route index element={<Navigate to={FIRST_TAB} replace />} />
+      </IonRouterOutlet>
+      <IonTabBar slot="bottom">
+        {TABS.map((tab) => (
+          <IonTabButton key={tab.id} tab={tab.id} href={tabPath(projectId, tab.id)}>
+            <IonIcon icon={tab.icon} aria-hidden="true" />
+            <IonLabel>{tab.label}</IonLabel>
+          </IonTabButton>
+        ))}
+      </IonTabBar>
+    </IonTabs>
+  );
+}
+
+/** A drill-in screen until it is built: says which route it is, with a back button. */
+function DrillInPlaceholder({ kind, back }: { readonly kind: string; readonly back: string }) {
+  const params = useParams();
+  const id = params['recordId'] ?? params['classId'] ?? params['itemId'] ?? '';
+  return (
+    <div className="ion-page">
+      <IonHeader>
+        <IonToolbar>
+          <IonButtons slot="start">
+            <IonBackButton defaultHref={back} />
+          </IonButtons>
+          <IonTitle>{`${kind} ${id}`}</IonTitle>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent />
+    </div>
   );
 }
 
