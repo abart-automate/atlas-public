@@ -27,6 +27,8 @@ export interface FieldProps<F extends FieldDefinition = FieldDefinition> {
   readonly defaultUnit?: string;
   /** The record's values so far, for a field that depends on others (a reference's filter). */
   readonly data?: Readonly<Record<string, unknown>>;
+  /** The ID of the record being edited (a draft's too), for pickers that must leave it out. */
+  readonly recordId?: string;
   /** What a derived field shows (worked out by the form). */
   readonly derived?: string;
   /**

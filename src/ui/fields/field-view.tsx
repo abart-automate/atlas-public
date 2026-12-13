@@ -20,6 +20,7 @@ import {
   NumberFieldView,
   TextFieldView,
 } from './simple-fields.tsx';
+import { SwitchPortsFieldView } from './switch-ports-field.tsx';
 import { TableFieldView } from './table-field.tsx';
 
 /** Renders `props.field` with the renderer for its type. Hidden fields render nothing. */
@@ -51,6 +52,8 @@ export function FieldView(props: FieldProps) {
       return <TableFieldView {...props} field={field} />;
     case 'ports':
       return <PortsFieldView {...props} field={field} />;
+    case 'switchPorts':
+      return <SwitchPortsFieldView {...props} field={field} />;
     default:
       return <PendingFieldView field={field} />;
   }

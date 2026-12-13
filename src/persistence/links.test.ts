@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CLASSES, deviceClass, MIGRATIONS, type RecordEnvelope } from '../domain/index.ts';
 import { testDatabase, testSession } from './__fixtures__/test-database.ts';
 import type { AtlasDatabase } from './database.ts';
-import { LinkQueries, linkRows, putLinks } from './links.ts';
+import { LinkQueries, linkedPortKey, linkRows, putLinks } from './links.ts';
 import { RecordRepository } from './record-repository.ts';
 
 const schema = { classes: CLASSES, migrations: MIGRATIONS };
@@ -189,6 +189,25 @@ describe('portCandidates', () => {
       uplink,
     ]);
     expect(await queries.portCandidates('p1', { switchId: 's2', vlanId: 30 })).toEqual([]);
+    expect(await queries.portCandidates('p1', { switchId: 's1' })).toEqual([uplink]);
+
+    const found = await queries.linkedPorts([
+      { recordId: 'd1', portId: 'e1' },
+      { recordId: 's2', portId: 'u3' },
+      { recordId: 'd1', portId: 'gone' },
+      { recordId: 'd3', portId: 'e5' },
+      { recordId: 'missing', portId: 'e1' },
+    ]);
+    expect([...found.entries()]).toEqual([
+      [
+        linkedPortKey({ recordId: 'd1', portId: 'e1' }),
+        { recordId: 'd1', classId: 'device', recordName: 'Drive', portNumber: 'e1' },
+      ],
+      [
+        linkedPortKey({ recordId: 's2', portId: 'u3' }),
+        { recordId: 's2', classId: 'networkSwitch', recordName: 'SW2', portNumber: '3' },
+      ],
+    ]);
   });
 });
 

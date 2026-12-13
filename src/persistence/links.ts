@@ -50,6 +50,14 @@ export async function putLinks(
   );
 }
 
+/** The key of a port link in {@link LinkQueries.linkedPorts}' result. */
+export function linkedPortKey(link: {
+  readonly recordId: string;
+  readonly portId: string;
+}): string {
+  return `${link.recordId}|${link.portId}`;
+}
+
 /** A port the switch port picker offers. */
 export interface PortCandidate {
   readonly recordId: string;
@@ -68,10 +76,21 @@ export interface PortCandidate {
   readonly vlanId?: number;
 }
 
-/** The switch port a picker is choosing for: its switch and its VLAN. */
+/**
+ * The switch port a picker is choosing for: its switch and its VLAN. With no VLAN set, only
+ * uplinks are offered, since no Network is on it.
+ */
 export interface PickingSwitchPort {
   readonly switchId: string;
-  readonly vlanId: number;
+  readonly vlanId?: number;
+}
+
+/** What a stored switch port link shows: the linked record and port, as the user knows them. */
+export interface LinkedPort {
+  readonly recordId: string;
+  readonly classId: string;
+  readonly recordName: string;
+  readonly portNumber: string;
 }
 
 /** A link to a record from another live record, with what a delete preview shows of it. */
@@ -222,7 +241,9 @@ export class LinkQueries {
         .flatMap((row) => readableRecord(this.#schema, row))
         .filter((record) => !record.deleted);
       const networks = new Set(
-        records.filter((r) => networkVlanId(r) === vlanId).map((network) => network.id),
+        vlanId === undefined
+          ? []
+          : records.filter((r) => networkVlanId(r) === vlanId).map((network) => network.id),
       );
       const linked = new Set(
         (await db.links.where('projectId').equals(projectId).toArray())
@@ -239,6 +260,42 @@ export class LinkQueries {
           ),
         );
     });
+  }
+
+  /**
+   * The record and port each of `links` points at, keyed by {@link linkedPortKey}. A link whose
+   * record is missing, deleted or unreadable, or whose port is no longer on it, is left out, so
+   * the form can say it is not found.
+   */
+  async linkedPorts(
+    links: readonly { readonly recordId: string; readonly portId: string }[],
+  ): Promise<Map<string, LinkedPort>> {
+    const db = this.#db;
+    const ids = [...new Set(links.map((link) => link.recordId))];
+    const records = (await db.records.bulkGet(ids))
+      .flatMap((row) => (row === undefined ? [] : readableRecord(this.#schema, row)))
+      .filter((record) => !record.deleted);
+    const found = new Map<string, LinkedPort>();
+    for (const record of records) {
+      const definition = this.#schema.classes.get(record.classId);
+      if (definition === undefined) continue;
+      const { name } = recordKeys(record.data);
+      for (const port of recordPorts(definition, record.data)) {
+        found.set(linkedPortKey({ recordId: record.id, portId: port.id }), {
+          recordId: record.id,
+          classId: record.classId,
+          recordName: name,
+          portNumber: port.number,
+        });
+      }
+    }
+    return new Map(
+      links.flatMap((link) => {
+        const key = linkedPortKey(link);
+        const port = found.get(key);
+        return port === undefined ? [] : [[key, port] as const];
+      }),
+    );
   }
 }
 
