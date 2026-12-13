@@ -53,15 +53,18 @@ test('a deleted project leaves the list, and the app no longer opens on it', asy
   await enterApp(page);
   const id = await createProject(page, 'Old site');
   await openProjectList(page);
-  // Ionic keeps earlier pages mounted: swipe the row on the project list that is showing.
-  await page
-    .locator('ion-item-sliding')
-    .filter({ visible: true })
-    .first()
-    .evaluate(async (item) => {
+  // Ionic keeps earlier pages mounted: swipe the row on the project list that is showing. Opened
+  // before the row has measured its options (seen on CI WebKit), it moves by 0 px and Delete
+  // stays hidden, so open it again until Delete shows.
+  const row = page.locator('ion-item-sliding').filter({ visible: true }).first();
+  const deleteOption = page.getByRole('button', { name: 'Delete' });
+  await expect(async () => {
+    await row.evaluate(async (item) => {
       await (item as HTMLElement & { open(side: string): Promise<void> }).open('end');
     });
-  const alert = await openAlert(page, () => page.getByRole('button', { name: 'Delete' }).click());
+    await expect(deleteOption).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const alert = await openAlert(page, () => deleteOption.click());
   await alert.getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByText('No projects on this phone yet')).toBeVisible();
   await openRoute(page, `./#/p/${id}/devices`);
