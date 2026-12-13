@@ -8,6 +8,9 @@ import Dexie from 'dexie';
 import {
   applyFieldChange,
   defaultValues,
+  naturalSortKey,
+  PROJECT_CLASS_ID,
+  recordKeys,
   findField,
   fixedFieldIssues,
   PROTOCOLS,
@@ -286,6 +289,63 @@ export class RecordRepository {
       .toArray();
     const current = await this.#upToDate(rows);
     return options.includeDeleted === true ? current : current.filter((row) => !row.deleted);
+  }
+
+  /**
+   * The projects on this phone: every live project record (a record whose ID is its project's),
+   * in natural order of name.
+   */
+  async projects(): Promise<RecordRow[]> {
+    const { db } = this.#context;
+    const ids = (await db.records.orderBy('projectId').uniqueKeys()).map(String);
+    const rows = (await db.records.bulkGet(ids)).filter(
+      (row): row is RecordRow => row !== undefined && row.id === row.projectId && !row.deleted,
+    );
+    const named = (await this.#upToDate(rows)).map((row) => ({
+      row,
+      key: naturalSortKey(recordKeys(recordValues(row)).name),
+    }));
+    return named
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.row.id < b.row.id ? -1 : 1))
+      .map(({ row }) => row);
+  }
+
+  /** A draft of a new project: its record's ID is the new project's ID. Nothing is stored yet. */
+  newProject(): Draft {
+    const draft = this.newDraft('', PROJECT_CLASS_ID);
+    return { ...draft, projectId: draft.id };
+  }
+
+  /**
+   * Deletes a project (DECISIONS › Databases): tombstones every live record and media item in it
+   * (nothing is removed, blobs are kept), in one transaction with its derived stores, and clears
+   * its undo history, since the project leaves the project list and its steps with it. Not an undo
+   * step itself.
+   */
+  async deleteProject(projectId: string): Promise<void> {
+    const { db, session } = this.#context;
+    this.#requireUserName();
+    await db.transaction('rw', this.#writeTables(), async () => {
+      const live = (await db.records.where('projectId').equals(projectId).toArray()).filter(
+        (row) => !row.deleted,
+      );
+      const at = session.now();
+      const records = new Map<string, RecordRow>();
+      for (const row of live) {
+        await this.#change(records, [], row.id, TOMBSTONE_PATH, () => true, at);
+      }
+      const media = (await db.media.where('projectId').equals(projectId).toArray())
+        .filter((item) => !item.deleted)
+        .map((item) => ({ ...touchedMedia(item, session, at, TOMBSTONE_PATH), deleted: true }));
+      await db.media.bulkPut(media);
+      const written = [...records.values()];
+      await db.records.bulkPut(written);
+      await this.#putDerived(written);
+      await db.history
+        .where('[projectId+seq]')
+        .between([projectId, Dexie.minKey], [projectId, Dexie.maxKey])
+        .delete();
+    });
   }
 
   /**

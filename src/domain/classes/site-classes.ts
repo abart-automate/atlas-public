@@ -48,6 +48,12 @@ export const projectClass: ClassDefinition = defineClass({
   ],
 });
 
+/**
+ * The class of a project's own record, whose ID is the project's ID. Persistence lists and creates
+ * projects through it, so no other layer names it.
+ */
+export const PROJECT_CLASS_ID = projectClass.id;
+
 /** A part of a site. Areas nest through the hidden `parentArea`; cycles are warned about. */
 export const areaClass: ClassDefinition = defineClass({
   id: 'area',

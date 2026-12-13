@@ -37,6 +37,7 @@ export const SETTING_KEYS = {
   listColumns: 'listColumns',
   collapsedSections: 'collapsedSections',
   theme: 'theme',
+  currentProject: 'currentProject',
 } as const;
 
 /** The app's colour themes: follow the phone, or always light or dark. */
@@ -145,6 +146,20 @@ export class SettingsRepository {
   async setTheme(theme: Theme): Promise<void> {
     if (!THEMES.includes(theme)) throw new Error(`Unknown theme "${theme}"`);
     await this.#put(SETTING_KEYS.theme, theme);
+  }
+
+  /**
+   * The project the app opens on: the one last opened on this phone (DECISIONS › Phase 5
+   * planning). It may since have been deleted; the caller checks.
+   */
+  async currentProject(): Promise<string | undefined> {
+    const value = await this.#get(SETTING_KEYS.currentProject);
+    return typeof value === 'string' && value !== '' ? value : undefined;
+  }
+
+  /** Remembers the project the app opens on; `undefined` forgets it. */
+  async setCurrentProject(projectId: string | undefined): Promise<void> {
+    await this.#put(SETTING_KEYS.currentProject, projectId ?? '');
   }
 
   /** Every class's user attribute definitions, in display order, as stored. */

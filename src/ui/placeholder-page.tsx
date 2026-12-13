@@ -7,16 +7,19 @@ export interface PlaceholderPageProps {
   title: string;
   /** Shown under the large title (the More page lists the device checks here). */
   children?: ReactNode;
+  /** Shown at the start of the navigation bar (the open project's button). */
+  start?: ReactNode;
 }
 
 /**
  * An empty page with an iOS-style large title, used for each tab until its real screen is built.
  */
-export function PlaceholderPage({ title, children }: PlaceholderPageProps) {
+export function PlaceholderPage({ title, children, start }: PlaceholderPageProps) {
   return (
     <div className="ion-page">
       <IonHeader>
         <IonToolbar>
+          {start}
           <IonTitle>{title}</IonTitle>
         </IonToolbar>
       </IonHeader>

@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 import { expect, test } from '@playwright/test';
-import { enterApp } from './app.ts';
+import { enterProject, openRoute } from './app.ts';
 
 test('spike list opens a spike page', async ({ page }) => {
   const errors: Error[] = [];
@@ -29,13 +29,14 @@ test('unknown spike links back to the list', async ({ page }) => {
 });
 
 test('leaving the spike route returns to the app', async ({ page }) => {
-  await enterApp(page, './#/spike/');
+  await enterProject(page);
+  await openRoute(page, './#/spike/');
   await page.getByRole('link', { name: '‹ App' }).click();
   await expect(page.getByRole('tab', { name: 'Hierarchy' })).toBeVisible();
 });
 
 test('the More page links to the spike list (installed app)', async ({ page }) => {
-  await enterApp(page);
+  await enterProject(page);
   await page.getByRole('tab', { name: 'More' }).click();
   await page.getByText('Device checks').click();
   await expect(page).toHaveURL(/#\/spike\/$/);

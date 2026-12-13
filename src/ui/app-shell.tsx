@@ -23,10 +23,13 @@ import {
   hardwareChipOutline,
   layersOutline,
 } from 'ionicons/icons';
-import { Navigate, Route, useParams } from 'react-router-dom';
+import { Route, useParams } from 'react-router-dom';
 import { AppProvider, type AppServices } from './app-context.tsx';
 import { FirstRunGate } from './first-run.tsx';
 import { PlaceholderPage } from './placeholder-page.tsx';
+import { Redirect } from './redirect.tsx';
+import { ProjectButton, ProjectGate, StartRedirect } from './projects/project-context.tsx';
+import { ProjectsPage } from './projects/projects-page.tsx';
 import { FIRST_TAB, projectsPath, TAB_ROUTES, tabPath, type TabId } from './routes.ts';
 import { spikeHref } from './spikes/spike-route.ts';
 import { UpdateToast } from './update-toast.tsx';
@@ -49,12 +52,6 @@ const TABS: readonly TabDefinition[] = [
 ];
 
 /**
- * Until projects exist (Phase 5 A4), the app opens on this project ID. A4 replaces it with the
- * current project, or the project list.
- */
-const INTERIM_PROJECT = 'none';
-
-/**
  * The app shell: the hash router, the project list, and a project's tabs. Every screen of a
  * project sits under one tab (`routes.ts`), so each tab keeps its own stack and the iOS back swipe.
  * The screens get the app's services from `open` (DECISIONS › Phase 5 planning, A2).
@@ -66,12 +63,16 @@ export function AppShell({ open }: { readonly open: () => Promise<AppServices> }
         <FirstRunGate>
           <IonReactHashRouter>
             <IonRouterOutlet>
-              <Route path={projectsPath()} element={<PlaceholderPage title="Projects" />} />
-              <Route path="/p/:projectId/*" element={<ProjectTabs />} />
+              <Route path={projectsPath()} element={<ProjectsPage />} />
               <Route
-                path="*"
-                element={<Navigate to={tabPath(INTERIM_PROJECT, FIRST_TAB)} replace />}
+                path="/p/:projectId/*"
+                element={
+                  <ProjectGate>
+                    <ProjectTabs />
+                  </ProjectGate>
+                }
               />
+              <Route path="*" element={<StartRedirect />} />
             </IonRouterOutlet>
           </IonReactHashRouter>
         </FirstRunGate>
@@ -92,7 +93,7 @@ function ProjectTabs() {
             key={tab.id}
             path={tab.id}
             element={
-              <PlaceholderPage title={tab.label}>
+              <PlaceholderPage title={tab.label} start={<ProjectButton />}>
                 {tab.id === 'more' && <DeviceChecksLink />}
               </PlaceholderPage>
             }
@@ -107,7 +108,7 @@ function ProjectTabs() {
               />
             )),
         ])}
-        <Route index element={<Navigate to={FIRST_TAB} replace />} />
+        <Route index element={<Redirect to={tabPath(projectId, FIRST_TAB)} />} />
       </IonRouterOutlet>
       <IonTabBar slot="bottom">
         {TABS.map((tab) => (
